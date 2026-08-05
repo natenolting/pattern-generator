@@ -1,0 +1,17 @@
+{
+  "name": "@pattern-generator/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "pattern-gen": "./bin/pattern-gen.js"
+  },
+  "scripts": {
+    "start": "node ./bin/pattern-gen.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "@pattern-generator/core": "workspace:*",
+    "commander": "^12.1.0",
+    "tsx": "^4.19.0"
+  }
+}

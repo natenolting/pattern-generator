@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { createCanvas, type Canvas } from "@napi-rs/canvas";
+import { MODES, renderTile } from "../src/index.js";
+
+const SRC_W = 200;
+const SRC_H = 160;
+
+/** Deterministic noise source so failures reproduce exactly. */
+function noiseSource(): Canvas {
+  const canvas = createCanvas(SRC_W, SRC_H);
+  const ctx = canvas.getContext("2d");
+  const image = ctx.createImageData(SRC_W, SRC_H);
+  let seed = 0x2f6e2b1;
+  const rand = () => {
+    // xorshift32
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 0xffffffff;
+  };
+  for (let i = 0; i < image.data.length; i += 4) {
+    image.data[i] = Math.floor(rand() * 256);
+    image.data[i + 1] = Math.floor(rand() * 256);
+    image.data[i + 2] = Math.floor(rand() * 256);
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function pixels(canvas: Canvas): Uint8ClampedArray {
+  return canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height).data;
+}
+
+const source = noiseSource();
+const region = { x: 13, y: 9, w: 96, h: 72 };
+const make = (w: number, h: number) => createCanvas(w, h);
+
+describe.each(MODES.map((m) => [m.id] as const))("mode %s", (modeId) => {
+  it("covers the tile with no gaps", () => {
+    const tile = renderTile({ source, region, mode: modeId, createCanvas: make }) as Canvas;
+    const data = pixels(tile);
+    let translucent = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      expect(data[i]).toBeGreaterThan(0);
+      if (data[i] < 255) translucent++;
+    }
+    // Antialiased clip seams may leave a few not-fully-opaque pixels.
+    expect(translucent / (data.length / 4)).toBeLessThan(0.01);
+  });
+
+  it("is periodic: redrawing with ±1 lattice offsets changes nothing", () => {
+    const plain = renderTile({ source, region, mode: modeId, createCanvas: make }) as Canvas;
+    const wrapped = renderTile({
+      source,
+      region,
+      mode: modeId,
+      createCanvas: make,
+      wrapRings: 1,
+    }) as Canvas;
+    const a = pixels(plain);
+    const b = pixels(wrapped);
+    expect(b.length).toBe(a.length);
+    let maxDiff = 0;
+    let badPixels = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const diff = Math.max(
+        Math.abs(a[i] - b[i]),
+        Math.abs(a[i + 1] - b[i + 1]),
+        Math.abs(a[i + 2] - b[i + 2]),
+      );
+      if (diff > maxDiff) maxDiff = diff;
+      if (diff > 16) badPixels++;
+    }
+    // Identical content re-composited over antialiased edges wiggles a few
+    // pixels; structural period errors shift whole areas.
+    expect(badPixels / (a.length / 4)).toBeLessThan(0.002);
+  });
+});
+
+describe("fractional selection regions", () => {
+  // Regression: a fractional region size put copy junctions between pixels,
+  // leaving antialiased gap lines across the tile.
+  const fractional = { x: 13.3, y: 9.7, w: 96.6, h: 72.4 };
+  it.each(MODES.map((m) => [m.id] as const))("%s has no gap lines", (modeId) => {
+    const tile = renderTile({
+      source,
+      region: fractional,
+      mode: modeId,
+      createCanvas: make,
+    }) as Canvas;
+    const data = pixels(tile);
+    let translucent = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      expect(data[i]).toBeGreaterThan(0);
+      if (data[i] < 255) translucent++;
+    }
+    expect(translucent / (data.length / 4)).toBeLessThan(0.01);
+  });
+});
+
+describe("mirror-line seams", () => {
+  // For modes whose tile boundary lies on mirror lines, the pattern just
+  // inside opposite edges must match: T(1, y) == T(W-1, y).
+  const mirrorModes = ["mirror", "square-kaleido", "hex-kaleido"];
+  it.each(mirrorModes)("%s: opposite edges mirror-match", (modeId) => {
+    const tile = renderTile({ source, region, mode: modeId, createCanvas: make }) as Canvas;
+    const { width: w, height: h } = tile;
+    const data = pixels(tile);
+    const px = (x: number, y: number, c: number) => data[(y * w + x) * 4 + c];
+    // Antialiased clip seams can land exactly on the tile boundary (the hex
+    // center sits on it), so compare by outlier fraction: a structural
+    // period/transform error mismatches almost every edge pixel.
+    let samples = 0;
+    let outliers = 0;
+    for (let y = 2; y < h - 2; y++) {
+      let diff = 0;
+      for (let c = 0; c < 3; c++) {
+        diff = Math.max(diff, Math.abs(px(1, y, c) - px(w - 2, y, c)));
+      }
+      samples++;
+      if (diff > 32) outliers++;
+    }
+    for (let x = 2; x < w - 2; x++) {
+      let diff = 0;
+      for (let c = 0; c < 3; c++) {
+        diff = Math.max(diff, Math.abs(px(x, 1, c) - px(x, h - 2, c)));
+      }
+      samples++;
+      if (diff > 32) outliers++;
+    }
+    expect(outliers / samples).toBeLessThan(0.02);
+  });
+});
