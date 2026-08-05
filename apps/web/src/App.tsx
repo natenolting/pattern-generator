@@ -154,7 +154,7 @@ export function App() {
     >
       <aside className="sidebar">
         <h1 className="wordmark">
-          Pattern<span>·</span>Gen
+          <span>Pattern·Gen</span>
         </h1>
 
         <section>
