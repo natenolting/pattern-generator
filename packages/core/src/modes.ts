@@ -186,3 +186,53 @@ export function getMode(id: string): TilingMode {
   }
   return mode;
 }
+
+/**
+ * How finished tiles are staggered against each other. A layout is a lattice
+ * change applied on top of any tiling mode, not a mode of its own, so every
+ * mode gains every layout.
+ */
+export type LayoutId = "grid" | "half-drop" | "half-brick";
+
+export interface Layout {
+  id: LayoutId;
+  label: string;
+}
+
+export const LAYOUTS: Layout[] = [
+  { id: "grid", label: "Grid" },
+  { id: "half-drop", label: "Half drop" },
+  { id: "half-brick", label: "Half brick" },
+];
+
+export function getLayout(id: string): Layout {
+  const layout = LAYOUTS.find((l) => l.id === id);
+  if (!layout) {
+    const ids = LAYOUTS.map((l) => l.id).join(", ");
+    throw new Error(`Unknown layout "${id}". Available: ${ids}`);
+  }
+  return layout;
+}
+
+/**
+ * Where each copy of a finished tile goes when building a staggered cell, as
+ * `[dx, dy]` offsets in tile widths/heights, plus the resulting cell size.
+ *
+ * Half drop offsets alternating columns by half a tile, so the cell holds two
+ * columns; half brick offsets alternating rows. The offsets beyond the first
+ * are the neighbors that hang over the cell edge, which together fill the
+ * column (or row) the first copy leaves empty.
+ */
+export function layoutStamps(layout: LayoutId): {
+  cell: [number, number];
+  offsets: [number, number][];
+} {
+  switch (layout) {
+    case "half-drop":
+      return { cell: [2, 1], offsets: [[0, 0], [1, 0.5], [1, -0.5]] };
+    case "half-brick":
+      return { cell: [1, 2], offsets: [[0, 0], [0.5, 1], [-0.5, 1]] };
+    default:
+      return { cell: [1, 1], offsets: [[0, 0]] };
+  }
+}

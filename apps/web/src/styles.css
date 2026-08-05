@@ -130,6 +130,79 @@ body {
 .handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
 .handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
 
+/* ---------- numeric field grid (selection region) ---------- */
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.field-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.field-grid input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0.35rem;
+  background: var(--nn-white);
+  border: var(--nn-border);
+  color: var(--nn-black);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.field-grid input:disabled {
+  background: var(--nn-black);
+  color: var(--nn-white);
+}
+
+/* ---------- rotation slider ---------- */
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.slider-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 3px;
+  appearance: none;
+  background: var(--nn-black);
+}
+
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 22px;
+  background: var(--nn-link);
+  border: none;
+  cursor: ew-resize;
+}
+
+.slider-row input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 22px;
+  background: var(--nn-link);
+  border: none;
+  border-radius: 0;
+  cursor: ew-resize;
+}
+
+.slider-row output {
+  min-width: 3.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- mode list ---------- */
 
 .mode-list {

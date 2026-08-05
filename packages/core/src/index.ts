@@ -1,10 +1,15 @@
 export {
   MODES,
+  LAYOUTS,
   getMode,
+  getLayout,
+  layoutStamps,
   HEX_ASPECT,
   type TilingMode,
   type TileSpec,
   type Placement,
+  type Layout,
+  type LayoutId,
 } from "./modes.js";
 export {
   renderTile,
