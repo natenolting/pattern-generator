@@ -4,9 +4,28 @@
  */
 
 :root {
-  --nn-black: #000;
-  --nn-white: #fff;
-  --nn-link: #0000ee;
+  /* 
+  CSS HEX
+  https://coolors.co/313334-969a93-fefcfb-f0be83-cd3649
+  */
+  --graphite: #313334ff;
+  --grey-olive: #969a93ff;
+  --white: #fefcfbff;
+  --sandy-clay: #f0be83ff;
+  --raspberry: #cd3649ff;
+
+  --nn-black: var(--graphite);
+  --nn-grey: var(--grey-olive);
+  --nn-light: var(--sandy-clay);
+  --nn-white: var(--white);
+  --nn-link: var(--raspberry);
+  /*
+   * Hover is its own colour so it never reads as the raspberry "on"/selected
+   * state. Sandy-clay carries graphite text at 7.5:1; grey-olive only manages
+   * 2.8:1 against white and 4.4:1 against graphite, so it can't hold label text.
+   */
+  --nn-hover: var(--sandy-clay);
+  --nn-hover-ink: var(--nn-black);
   --nn-border: 3px solid var(--nn-black);
 }
 
@@ -24,7 +43,8 @@ body,
 body {
   background: var(--nn-white);
   color: var(--nn-black);
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-family:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.9375rem;
   line-height: 1.5;
 }
@@ -72,6 +92,53 @@ body {
   margin: 0 0 0.5rem;
 }
 
+/* ---------- collapsible group header ---------- */
+
+/*
+ * The button fills the header row, so the negative side margin lets its hover
+ * band bleed past the label while the text stays flush with the section below.
+ */
+.sidebar h2.disclosure-head {
+  margin: 0 -0.5rem 0.5rem;
+}
+
+.disclosure {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Pushes the marker right; when collapsed the value hint takes the slack. */
+.disclosure-meta {
+  flex: 1;
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.disclosure-mark {
+  margin-left: auto;
+}
+
+.disclosure-meta ~ .disclosure-mark {
+  margin-left: 0;
+}
+
+@media (hover: hover) {
+  .disclosure:hover {
+    background: var(--nn-hover);
+    color: var(--nn-hover-ink);
+  }
+}
+
 /* ---------- source / drop zone ---------- */
 
 .dropzone {
@@ -81,10 +148,16 @@ body {
   cursor: pointer;
 }
 
-.dropzone:hover,
 .dropzone.drag-over {
   background: var(--nn-black);
   color: var(--nn-white);
+}
+
+@media (hover: hover) {
+  .dropzone:hover {
+    background: var(--nn-hover);
+    color: var(--nn-hover-ink);
+  }
 }
 
 .source-wrap {
@@ -125,10 +198,26 @@ body {
   background: var(--nn-link);
 }
 
-.handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
-.handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
-.handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
-.handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+.handle.nw {
+  top: -7px;
+  left: -7px;
+  cursor: nwse-resize;
+}
+.handle.ne {
+  top: -7px;
+  right: -7px;
+  cursor: nesw-resize;
+}
+.handle.sw {
+  bottom: -7px;
+  left: -7px;
+  cursor: nesw-resize;
+}
+.handle.se {
+  bottom: -7px;
+  right: -7px;
+  cursor: nwse-resize;
+}
 
 /* ---------- numeric field grid (selection region) ---------- */
 
@@ -211,6 +300,11 @@ body {
   gap: 0.5rem;
 }
 
+/* `display: flex` above outranks the UA `[hidden]` rule, so collapsing needs this. */
+.mode-list[hidden] {
+  display: none;
+}
+
 .mode-btn {
   display: flex;
   justify-content: space-between;
@@ -226,21 +320,25 @@ body {
   cursor: pointer;
 }
 
-.mode-btn:hover {
-  background: var(--nn-black);
-  color: var(--nn-white);
-}
-
 .mode-btn.active {
-  background: var(--nn-black);
+  background: var(--nn-link);
   color: var(--nn-white);
 }
 
-.mode-btn.active:hover {
-  background: var(--nn-white);
-  color: var(--nn-black);
-  outline: 3px solid var(--nn-black);
-  outline-offset: -3px;
+@media (hover: hover) {
+  /* Hover fills sandy-clay; raspberry stays reserved for the selected state. The
+     selected button keeps its raspberry fill and takes a sandy-clay inset ring,
+     so it still reads as "already on" while showing hover feedback. */
+  .mode-btn:hover {
+    background: var(--nn-hover);
+    color: var(--nn-hover-ink);
+  }
+
+  .mode-btn.active:hover {
+    background: var(--nn-link);
+    color: var(--nn-white);
+    /* box-shadow: inset 0 0 0 3px var(--nn-hover); */
+  }
 }
 
 .mode-btn .group {
@@ -287,7 +385,7 @@ body {
   cursor: pointer;
 }
 
-.btn:hover {
+.btn.secondary {
   background: var(--nn-white);
   color: var(--nn-black);
 }
@@ -295,21 +393,41 @@ body {
 .btn:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-.btn:disabled:hover {
-  background: var(--nn-black);
-  color: var(--nn-white);
-}
-
-.btn.secondary {
-  background: var(--nn-white);
+  border-color: var(--nn-grey);
+  background-color: var(--nn-grey);
   color: var(--nn-black);
 }
 
-.btn.secondary:hover {
-  background: var(--nn-black);
-  color: var(--nn-white);
+@media (hover: hover) {
+  /* Both variants hover to the same sandy-clay, so hover never collides with the
+     graphite primary fill. `:enabled` keeps disabled buttons out entirely, so no
+     per-variant hover reset is needed. */
+  .btn:enabled:hover {
+    background: var(--nn-hover);
+    color: var(--nn-hover-ink);
+  }
+}
+
+/* The raspberry focus ring only reaches 2.9:1 against a sandy-clay hover fill;
+   graphite holds 7.5:1 there and 12.4:1 against the page. */
+.btn:focus-visible,
+.mode-btn:focus-visible,
+.disclosure:focus-visible,
+.dropzone:focus-visible {
+  outline-color: var(--nn-black);
+}
+
+/* ---------- press feedback ---------- */
+
+/*
+ * Every enabled control nudges 2px down-right on press. Applies on touch too
+ * (no `hover: hover` gate) so a tap gets feedback the hover styles can't give.
+ */
+.btn:enabled:active,
+.mode-btn:active,
+.disclosure:active,
+.dropzone:active {
+  transform: translate(2px, 2px);
 }
 
 .tile-meta {
