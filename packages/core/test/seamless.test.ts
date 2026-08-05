@@ -44,7 +44,9 @@ describe.each(MODES.map((m) => [m.id] as const))("mode %s", (modeId) => {
     const data = pixels(tile);
     let translucent = 0;
     for (let i = 3; i < data.length; i += 4) {
-      expect(data[i]).toBeGreaterThan(0);
+      // Near-opaque only: even sub-pixel alpha gaps show as hairline seams
+      // over a light page background.
+      expect(data[i]).toBeGreaterThanOrEqual(250);
       if (data[i] < 255) translucent++;
     }
     // Antialiased clip seams may leave a few not-fully-opaque pixels.
@@ -94,7 +96,9 @@ describe("fractional selection regions", () => {
     const data = pixels(tile);
     let translucent = 0;
     for (let i = 3; i < data.length; i += 4) {
-      expect(data[i]).toBeGreaterThan(0);
+      // Near-opaque only: even sub-pixel alpha gaps show as hairline seams
+      // over a light page background.
+      expect(data[i]).toBeGreaterThanOrEqual(250);
       if (data[i] < 255) translucent++;
     }
     expect(translucent / (data.length / 4)).toBeLessThan(0.01);

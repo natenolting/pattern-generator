@@ -106,6 +106,55 @@ function outsetPolygon(points: [number, number][]): [number, number][] {
 }
 
 /**
+ * Copies whose clip edge coincides with the sampled image's own border have
+ * no content beyond that edge, so antialiasing lets the background bleed
+ * through as a hairline seam. Redraw the region onto a canvas padded by a few
+ * mirrored pixels on every side; mirroring is exactly the content the
+ * adjacent symmetric copy shows, so the overlap blends invisibly.
+ */
+const PAD = 2;
+
+function padSourceMirror(
+  source: unknown,
+  region: Region,
+  createCanvas: CreateCanvas,
+): CanvasLike {
+  const w = Math.ceil(region.w);
+  const h = Math.ceil(region.h);
+  const canvas = createCanvas(w + 2 * PAD, h + 2 * PAD);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2d context unavailable");
+  // 3x3 grid of alternately mirrored copies centered on the real one; the
+  // canvas edges clip the neighbors down to PAD-wide strips.
+  for (let iy = -1; iy <= 1; iy++) {
+    for (let ix = -1; ix <= 1; ix++) {
+      ctx.save();
+      ctx.setTransform(
+        ix === 0 ? 1 : -1,
+        0,
+        0,
+        iy === 0 ? 1 : -1,
+        PAD + (ix === 1 ? 2 * region.w : 0),
+        PAD + (iy === 1 ? 2 * region.h : 0),
+      );
+      ctx.drawImage(
+        source,
+        region.x,
+        region.y,
+        region.w,
+        region.h,
+        0,
+        0,
+        region.w,
+        region.h,
+      );
+      ctx.restore();
+    }
+  }
+  return canvas;
+}
+
+/**
  * Crop the region to the mode's required aspect ratio (w/h), keeping the
  * region's top-left corner.
  */
@@ -145,8 +194,23 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context unavailable");
 
+  const padded = padSourceMirror(source, region, createCanvas);
+  const padW = region.w + 2 * PAD;
+  const padH = region.h + 2 * PAD;
+
+  // Every placement gets a clip so the padded source can't bleed past its
+  // domain. Mode-supplied polygon clips (diagonal seams) are outset by a
+  // sub-pixel so adjacent copies overlap instead of leaving an antialiased
+  // gap; the default rectangle stays exact — its integer-snapped edges
+  // rasterize crisply, and outsetting them would only reintroduce AA.
+  const domainRect: [number, number][] = [
+    [0, 0],
+    [region.w, 0],
+    [region.w, region.h],
+    [0, region.h],
+  ];
   for (const placement of spec.placements) {
-    const clip = placement.clip && outsetPolygon(placement.clip);
+    const clip = placement.clip ? outsetPolygon(placement.clip) : domainRect;
     for (let oi = -wrapRings; oi <= wrapRings; oi++) {
       for (let oj = -wrapRings; oj <= wrapRings; oj++) {
         const m = mul(mul(translate(oi * width, oj * height), snap), placement.transform);
@@ -159,17 +223,7 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
           ctx.closePath();
           ctx.clip();
         }
-        ctx.drawImage(
-          source,
-          region.x,
-          region.y,
-          region.w,
-          region.h,
-          0,
-          0,
-          region.w,
-          region.h,
-        );
+        ctx.drawImage(padded, 0, 0, padW, padH, -PAD, -PAD, padW, padH);
         ctx.restore();
       }
     }
