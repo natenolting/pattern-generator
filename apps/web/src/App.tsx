@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  LAYOUTS,
   MODES,
   getMode,
   normalizeRegion,
   renderSurface,
   renderTile,
+  type LayoutId,
   type Region,
 } from "@pattern-generator/core";
 import { SelectionBox } from "./SelectionBox";
+import { readSettings, writeSettings } from "./urlState";
 
 const GROUP_LABEL: Record<string, string> = {
   mirror: "pmm",
@@ -34,6 +37,30 @@ function defaultRegion(imageWidth: number, imageHeight: number, aspect: number |
   return { x: (imageWidth - w) / 2, y: (imageHeight - h) / 2, w, h };
 }
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
+/** Keep a region inside the image and on the mode's aspect, if it has one. */
+function fitRegion(
+  region: Region,
+  imageWidth: number,
+  imageHeight: number,
+  aspect: number | null,
+): Region {
+  let { w, h } = normalizeRegion(region, aspect);
+  w = clamp(w, 8, imageWidth);
+  h = aspect ? w / aspect : clamp(h, 8, imageHeight);
+  if (h > imageHeight) {
+    h = imageHeight;
+    w = aspect ? h * aspect : w;
+  }
+  return {
+    x: clamp(region.x, 0, imageWidth - w),
+    y: clamp(region.y, 0, imageHeight - h),
+    w,
+    h,
+  };
+}
+
 function download(canvas: HTMLCanvasElement, filename: string) {
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -46,12 +73,22 @@ function download(canvas: HTMLCanvasElement, filename: string) {
   }, "image/png");
 }
 
+const INITIAL = readSettings(location.search, {
+  mode: "hex-kaleido",
+  layout: "grid",
+  rotation: 0,
+  region: null,
+});
+
 export function App() {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [modeId, setModeId] = useState("hex-kaleido");
-  const [region, setRegion] = useState<Region | null>(null);
+  const [modeId, setModeId] = useState(INITIAL.mode);
+  const [layoutId, setLayoutId] = useState<LayoutId>(INITIAL.layout);
+  const [rotationDeg, setRotationDeg] = useState(INITIAL.rotation);
+  const [region, setRegion] = useState<Region | null>(INITIAL.region);
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const fileInput = useRef<HTMLInputElement>(null);
   const sourceWrap = useRef<HTMLDivElement>(null);
@@ -73,17 +110,19 @@ export function App() {
     img.src = url;
   }, []);
 
-  // Reset the selection whenever a new image arrives or the mode's aspect
-  // constraint changes.
+  // Keep the selection inside the image and on the current mode's aspect,
+  // whether it arrived from a URL, a new image, or a mode change.
   useEffect(() => {
     if (!image) return;
     setRegion((prev) => {
-      if (!prev) return defaultRegion(image.width, image.height, mode.aspect);
-      if (mode.aspect === null) return prev;
-      const next = normalizeRegion(prev, mode.aspect);
-      return next.w < 16 ? defaultRegion(image.width, image.height, mode.aspect) : next;
+      const base = prev ?? defaultRegion(image.width, image.height, mode.aspect);
+      return fitRegion(base, image.width, image.height, mode.aspect);
     });
   }, [image, mode.aspect]);
+
+  useEffect(() => {
+    writeSettings({ mode: modeId, layout: layoutId, rotation: rotationDeg, region });
+  }, [modeId, layoutId, rotationDeg, region]);
 
   // Track the on-screen width of the source image for overlay scaling.
   useEffect(() => {
@@ -96,8 +135,15 @@ export function App() {
 
   const tile = useMemo(() => {
     if (!image || !region || region.w < 4) return null;
-    return renderTile({ source: image, region, mode: modeId, createCanvas }) as HTMLCanvasElement;
-  }, [image, region, modeId]);
+    return renderTile({
+      source: image,
+      region,
+      mode: modeId,
+      layout: layoutId,
+      rotation: (rotationDeg * Math.PI) / 180,
+      createCanvas,
+    }) as HTMLCanvasElement;
+  }, [image, region, modeId, layoutId, rotationDeg]);
 
   // Paint the repeating preview whenever the tile or pane size changes.
   useEffect(() => {
@@ -136,6 +182,19 @@ export function App() {
   }, [loadFile]);
 
   const scale = image && sourceWidth ? sourceWidth / image.width : 1;
+
+  /** Edit one field of the region from a numeric input. */
+  const editRegion = (field: keyof Region, value: number) => {
+    if (!image || !region || !Number.isFinite(value)) return;
+    setRegion(fitRegion({ ...region, [field]: value }, image.width, image.height, mode.aspect));
+  };
+
+  const regionFields: [keyof Region, string][] = [
+    ["x", "X"],
+    ["y", "Y"],
+    ["w", "W"],
+    ["h", "H"],
+  ];
 
   return (
     <div
@@ -177,6 +236,28 @@ export function App() {
               <p className="source-hint">
                 Drag to move · corners resize · drop or paste a new image anytime
               </p>
+              {region && (
+                <div className="field-grid">
+                  {regionFields.map(([field, label]) => (
+                    <label key={field}>
+                      {label}
+                      <input
+                        type="number"
+                        value={Math.round(region[field])}
+                        disabled={field === "h" && mode.aspect !== null}
+                        onChange={(e) => editRegion(field, Number(e.target.value))}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              {mode.aspect !== null && (
+                <p className="source-hint">
+                  {mode.label.replace(/ \(.+\)$/, "")} needs a fixed{" "}
+                  {mode.aspect === 1 ? "1:1" : "√3:1"} region, so height follows width. Mirror and
+                  Spin take any shape.
+                </p>
+              )}
             </>
           ) : (
             <div
@@ -220,6 +301,46 @@ export function App() {
           </div>
         </section>
 
+        <section>
+          <h2>Layout</h2>
+          <div className="mode-list" role="listbox" aria-label="Tile layout">
+            {LAYOUTS.map((l) => (
+              <button
+                key={l.id}
+                role="option"
+                aria-selected={l.id === layoutId}
+                className={`mode-btn${l.id === layoutId ? " active" : ""}`}
+                onClick={() => setLayoutId(l.id)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h2>Rotation</h2>
+          <div className="slider-row">
+            <input
+              type="range"
+              min={0}
+              max={360}
+              step={1}
+              value={rotationDeg}
+              aria-label="Source rotation in degrees"
+              onChange={(e) => setRotationDeg(Number(e.target.value))}
+            />
+            <output>{rotationDeg}°</output>
+            <button
+              className="btn secondary"
+              disabled={rotationDeg === 0}
+              onClick={() => setRotationDeg(0)}
+            >
+              Reset
+            </button>
+          </div>
+        </section>
+
         <section className="export">
           <h2>Export</h2>
           {tile && (
@@ -232,6 +353,7 @@ export function App() {
               Tile PNG
             </button>
           </div>
+          <p className="tile-meta">Surface size</p>
           <div className="row">
             <label>
               W{" "}
@@ -268,6 +390,21 @@ export function App() {
               Surface PNG
             </button>
           </div>
+        </section>
+
+        <section>
+          <h2>Share</h2>
+          <button
+            className="btn secondary"
+            onClick={async () => {
+              await navigator.clipboard.writeText(location.href);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            {copied ? "Copied" : "Copy link"}
+          </button>
+          <p className="source-hint">Settings only — the recipient picks their own image.</p>
         </section>
       </aside>
 

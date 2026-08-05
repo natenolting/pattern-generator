@@ -6,7 +6,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest run"
+    "test": "tsc --noEmit -p . && vitest run",
+    "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
     "@napi-rs/canvas": "^0.1.65",

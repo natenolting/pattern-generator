@@ -55,12 +55,15 @@ MVP implements 5 modes: `mirror` (pmm), `spin` (p2), `pinwheel` (p4), `square-ka
 
 ### Post-MVP
 
-- Rotation/angle sliders (rotate sampling under region)
-- Effects layer (hue/saturation/contrast/posterize — Repper "Effects" tab)
-- Multiple pattern slots / history strip (Repper sidebar thumbnails)
-- 3D surface preview
-- Batch CLI mode (sweep region positions → many patterns from one source)
-- Shareable URLs (region+mode params encoded)
+- [x] Staggered layouts (half drop, half brick) composing with every mode
+- [x] Rotation slider (rotate sampling under region)
+- [x] Shareable URLs (mode/layout/rotation/region in query string)
+- [x] Numeric selection inputs (X/Y/W/H, height derived on aspect-locked modes)
+- [ ] Effects layer (hue/saturation/contrast/posterize — Repper "Effects" tab)
+- [ ] Multiple pattern slots / history strip (Repper sidebar thumbnails)
+- [ ] 3D surface preview
+- [ ] Batch CLI mode (sweep region positions → many patterns from one source)
+- [ ] Physical-unit export (inches/cm + DPI, for print-on-demand)
 
 ### Non-Goals (this product's identity)
 

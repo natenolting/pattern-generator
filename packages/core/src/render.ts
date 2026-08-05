@@ -1,5 +1,5 @@
-import { getMode } from "./modes.js";
-import { mul, translate, type Mat } from "./matrix.js";
+import { getLayout, getMode, layoutStamps, type LayoutId } from "./modes.js";
+import { compose, mul, rotate, translate, type Mat } from "./matrix.js";
 
 export interface Region {
   x: number;
@@ -42,8 +42,15 @@ export interface Context2DLike {
   ): void;
   fillStyle: unknown;
   fillRect(x: number, y: number, w: number, h: number): void;
-  createPattern(image: unknown, repetition: string): unknown;
+  createPattern(image: never, repetition: Repetition): unknown;
 }
+
+/**
+ * Narrower than `string` on purpose: canvas implementations type this as a
+ * union, and a wider parameter here would make them fail to satisfy
+ * `Context2DLike`.
+ */
+export type Repetition = "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | null;
 
 export type CreateCanvas = (width: number, height: number) => CanvasLike;
 
@@ -54,6 +61,14 @@ export interface RenderTileOptions {
   region: Region;
   /** Tiling mode id, e.g. "hex-kaleido". */
   mode: string;
+  /** Lattice stagger applied on top of the mode. Default "grid". */
+  layout?: LayoutId;
+  /**
+   * Radians to rotate the source content under the (fixed) selection box.
+   * Content that rotates in from outside the region is filled by mirroring,
+   * so the sample never has empty corners. Default 0.
+   */
+  rotation?: number;
   createCanvas: CreateCanvas;
   /**
    * Also draw every placement shifted by ±N tile periods in x and y.
@@ -114,18 +129,25 @@ function outsetPolygon(points: [number, number][]): [number, number][] {
  */
 const PAD = 2;
 
-function padSourceMirror(
+/**
+ * Draw the region surrounded by mirrored copies of itself, `padX` / `padY`
+ * pixels deep on each side. A 3x3 grid of alternately flipped copies centered
+ * on the real one gives that: the canvas edges crop the eight neighbors down
+ * to the requested strips.
+ */
+function mirrorPad(
   source: unknown,
   region: Region,
+  padX: number,
+  padY: number,
   createCanvas: CreateCanvas,
 ): CanvasLike {
-  const w = Math.ceil(region.w);
-  const h = Math.ceil(region.h);
-  const canvas = createCanvas(w + 2 * PAD, h + 2 * PAD);
+  const canvas = createCanvas(
+    Math.ceil(region.w + 2 * padX),
+    Math.ceil(region.h + 2 * padY),
+  );
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context unavailable");
-  // 3x3 grid of alternately mirrored copies centered on the real one; the
-  // canvas edges clip the neighbors down to PAD-wide strips.
   for (let iy = -1; iy <= 1; iy++) {
     for (let ix = -1; ix <= 1; ix++) {
       ctx.save();
@@ -134,8 +156,8 @@ function padSourceMirror(
         0,
         0,
         iy === 0 ? 1 : -1,
-        PAD + (ix === 1 ? 2 * region.w : 0),
-        PAD + (iy === 1 ? 2 * region.h : 0),
+        padX + (ix === 1 ? 2 * region.w : 0),
+        padY + (iy === 1 ? 2 * region.h : 0),
       );
       ctx.drawImage(
         source,
@@ -155,6 +177,70 @@ function padSourceMirror(
 }
 
 /**
+ * Sample the region with its content rotated about the region's center.
+ *
+ * Rotation has to happen before the seam padding, not with it: the pad works
+ * because it mirrors across the region border, and rotating that construction
+ * as a unit tilts the mirror lines off the border. So sample from a mirrored
+ * 3x3 expansion (wide enough that any rotation of the region stays inside it)
+ * and crop back to region size, then let the caller pad the result.
+ */
+function sampleRotated(
+  source: unknown,
+  region: Region,
+  rotation: number,
+  createCanvas: CreateCanvas,
+): CanvasLike {
+  const grid = mirrorPad(source, region, region.w, region.h, createCanvas);
+  const canvas = createCanvas(Math.ceil(region.w), Math.ceil(region.h));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2d context unavailable");
+  // Map the grid's center (which is the region's center) onto the crop's
+  // center, spinning about that point.
+  ctx.setTransform(
+    ...compose(
+      translate(region.w / 2, region.h / 2),
+      rotate(rotation),
+      translate(-1.5 * region.w, -1.5 * region.h),
+    ),
+  );
+  ctx.drawImage(grid, 0, 0, grid.width, grid.height, 0, 0, grid.width, grid.height);
+  return canvas;
+}
+
+function snapDimension(value: number, mustBeEven: boolean): number {
+  const n = Math.max(1, Math.round(value));
+  return mustBeEven && n % 2 !== 0 ? n + 1 : n;
+}
+
+/**
+ * Build a staggered cell by stamping a finished tile at whole-pixel offsets.
+ *
+ * Staggering at the lattice level rather than by shifting a mode's placements
+ * keeps modes free to paint outside their own cell: `hex-kaleido` deliberately
+ * stamps a ring of neighbouring hexagons so wedges bleed across every cell
+ * edge, and shifting that list would drag the overflow along into the wrong
+ * phase. Copying the rendered tile sidesteps that, and being pure integer
+ * blits it also adds no resampling of its own.
+ */
+function stampStaggered(
+  tile: CanvasLike,
+  layout: LayoutId,
+  createCanvas: CreateCanvas,
+): CanvasLike {
+  const { width: w, height: h } = tile;
+  const { cell, offsets } = layoutStamps(layout);
+  const canvas = createCanvas(cell[0] * w, cell[1] * h);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2d context unavailable");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [dx, dy] of offsets) {
+    ctx.drawImage(tile, 0, 0, w, h, dx * w, dy * h, w, h);
+  }
+  return canvas;
+}
+
+/**
  * Crop the region to the mode's required aspect ratio (w/h), keeping the
  * region's top-left corner.
  */
@@ -166,7 +252,8 @@ export function normalizeRegion(region: Region, aspect: number | null): Region {
 
 /** Render one seamless tile from the selected region of the source image. */
 export function renderTile(opts: RenderTileOptions): CanvasLike {
-  const { source, mode, createCanvas, wrapRings = 0 } = opts;
+  const { source, mode, createCanvas, wrapRings = 0, rotation = 0 } = opts;
+  const layout = getLayout(opts.layout ?? "grid").id;
   const tilingMode = getMode(mode);
   let region = normalizeRegion(opts.region, tilingMode.aspect);
   // Fractional region sizes put copy junctions between pixels, leaving
@@ -182,19 +269,32 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
     };
   }
   const spec = tilingMode.tile(region.w, region.h);
+  const stamps = layoutStamps(layout);
 
   // Tile periods must be whole pixels or the exported image can't repeat
   // exactly; snap the canvas size and absorb the (sub-pixel) difference by
-  // scaling every placement.
-  const width = Math.max(1, Math.round(spec.width));
-  const height = Math.max(1, Math.round(spec.height));
+  // scaling every placement. A staggered layout halves one dimension when it
+  // offsets neighbors, so that dimension also has to be even.
+  const width = snapDimension(
+    spec.width,
+    stamps.offsets.some(([dx]) => !Number.isInteger(dx)),
+  );
+  const height = snapDimension(
+    spec.height,
+    stamps.offsets.some(([, dy]) => !Number.isInteger(dy)),
+  );
   const snap: Mat = [width / spec.width, 0, 0, height / spec.height, 0, 0];
 
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context unavailable");
 
-  const padded = padSourceMirror(source, region, createCanvas);
+  const sample = rotation
+    ? sampleRotated(source, region, rotation, createCanvas)
+    : null;
+  const padded = sample
+    ? mirrorPad(sample, { x: 0, y: 0, w: region.w, h: region.h }, PAD, PAD, createCanvas)
+    : mirrorPad(source, region, PAD, PAD, createCanvas);
   const padW = region.w + 2 * PAD;
   const padH = region.h + 2 * PAD;
 
@@ -216,19 +316,18 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
         const m = mul(mul(translate(oi * width, oj * height), snap), placement.transform);
         ctx.save();
         ctx.setTransform(...m);
-        if (clip) {
-          ctx.beginPath();
-          ctx.moveTo(clip[0][0], clip[0][1]);
-          for (let i = 1; i < clip.length; i++) ctx.lineTo(clip[i][0], clip[i][1]);
-          ctx.closePath();
-          ctx.clip();
-        }
+        ctx.beginPath();
+        ctx.moveTo(clip[0][0], clip[0][1]);
+        for (let i = 1; i < clip.length; i++) ctx.lineTo(clip[i][0], clip[i][1]);
+        ctx.closePath();
+        ctx.clip();
         ctx.drawImage(padded, 0, 0, padW, padH, -PAD, -PAD, padW, padH);
         ctx.restore();
       }
     }
   }
-  return canvas;
+
+  return layout === "grid" ? canvas : stampStaggered(canvas, layout, createCanvas);
 }
 
 /** Fill a canvas of the given size by repeating the tile. */
@@ -241,7 +340,9 @@ export function renderSurface(
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context unavailable");
-  const pattern = ctx.createPattern(tile, "repeat");
+  // `createPattern` is typed against each backend's own image union, which
+  // this abstraction cannot name.
+  const pattern = ctx.createPattern(tile as never, "repeat");
   if (!pattern) throw new Error("createPattern failed");
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = pattern;

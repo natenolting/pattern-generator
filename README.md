@@ -26,8 +26,23 @@ symmetry operations (mirrors, rotations) into a tile that repeats with no seams.
 | `square-kaleido` | p4m | 1:1 |
 | `hex-kaleido` | p6m | √3:1 |
 
-More modes (full 17-group coverage, brick/half-drop layouts, Cairo, etc.) tracked
-in `docs/brainstorms/2026-08-05-seamless-pattern-generator-requirements.md`.
+Modes with a fixed aspect need it for their geometry: the hex kaleidoscope
+samples a 30-60-90 triangle, so its region is locked to √3:1. `mirror` and
+`spin` take any shape.
+
+## Layouts
+
+Layouts stagger finished tiles against each other and combine with every mode:
+`grid` (plain repeat), `half-drop` (alternate columns offset half a tile), and
+`half-brick` (alternate rows offset).
+
+## Rotation
+
+The source can be rotated under the selection box. Content that rotates in from
+outside the region is filled by mirroring, so the sample never has empty corners.
+
+More modes (full 17-group coverage, Cairo, etc.) tracked in
+`docs/brainstorms/2026-08-05-seamless-pattern-generator-requirements.md`.
 
 ## Develop
 
@@ -42,10 +57,15 @@ pnpm --filter @pattern-generator/web dev    # web app on http://localhost:5173
 ```sh
 node apps/cli/bin/pattern-gen.js photo.jpg -m hex-kaleido \
   -r 120,80,300,173 -o tile.png -s 1920x1080
-node apps/cli/bin/pattern-gen.js -l   # list modes
+node apps/cli/bin/pattern-gen.js photo.jpg -m square-kaleido \
+  --layout half-drop --rotate 20 -o tile.png
+node apps/cli/bin/pattern-gen.js -l   # list modes and layouts
 ```
 
 Omitting `--region` samples a centered box, one third of the image wide.
+
+The web app keeps mode, layout, rotation, and region in the query string, so a
+URL restores the settings (not the image — too large to encode).
 
 ## Seamlessness guarantee
 

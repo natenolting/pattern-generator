@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCanvas, type Canvas } from "@napi-rs/canvas";
-import { MODES, renderTile } from "../src/index.js";
+import { LAYOUTS, MODES, renderTile } from "../src/index.js";
 
 const SRC_W = 200;
 const SRC_H = 160;
@@ -79,6 +79,91 @@ describe.each(MODES.map((m) => [m.id] as const))("mode %s", (modeId) => {
     // Identical content re-composited over antialiased edges wiggles a few
     // pixels; structural period errors shift whole areas.
     expect(badPixels / (a.length / 4)).toBeLessThan(0.002);
+  });
+});
+
+/** Fraction of pixels that differ once the same content is recomposited. */
+function driftFraction(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
+  let bad = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const diff = Math.max(
+      Math.abs(a[i] - b[i]),
+      Math.abs(a[i + 1] - b[i + 1]),
+      Math.abs(a[i + 2] - b[i + 2]),
+    );
+    if (diff > 16) bad++;
+  }
+  return bad / (a.length / 4);
+}
+
+describe("staggered layouts", () => {
+  const staggered = LAYOUTS.filter((l) => l.id !== "grid");
+  const combos = MODES.flatMap((m) => staggered.map((l) => [m.id, l.id] as const));
+
+  it.each(combos)("%s + %s covers the cell and stays periodic", (modeId, layoutId) => {
+    const opts = { source, region, mode: modeId, layout: layoutId, createCanvas: make };
+    const tile = renderTile(opts) as Canvas;
+    const data = pixels(tile);
+    for (let i = 3; i < data.length; i += 4) {
+      expect(data[i]).toBeGreaterThanOrEqual(250);
+    }
+    const wrapped = renderTile({ ...opts, wrapRings: 1 }) as Canvas;
+    expect(driftFraction(data, pixels(wrapped))).toBeLessThan(0.002);
+  });
+
+  it("half drop doubles width, half brick doubles height", () => {
+    const base = renderTile({ source, region, mode: "mirror", createCanvas: make }) as Canvas;
+    const drop = renderTile({
+      source,
+      region,
+      mode: "mirror",
+      layout: "half-drop",
+      createCanvas: make,
+    }) as Canvas;
+    const brick = renderTile({
+      source,
+      region,
+      mode: "mirror",
+      layout: "half-brick",
+      createCanvas: make,
+    }) as Canvas;
+    expect([drop.width, drop.height]).toEqual([base.width * 2, base.height]);
+    expect([brick.width, brick.height]).toEqual([base.width, base.height * 2]);
+  });
+
+  it("rejects unknown layouts", () => {
+    expect(() =>
+      renderTile({ source, region, mode: "mirror", layout: "spiral" as never, createCanvas: make }),
+    ).toThrow(/Unknown layout/);
+  });
+});
+
+describe("rotation", () => {
+  const angles = [0.35, Math.PI / 4, 2.2];
+  const combos = MODES.flatMap((m) => angles.map((a) => [m.id, a] as const));
+
+  it.each(combos)("%s at %f rad stays gapless and periodic", (modeId, rotation) => {
+    const opts = { source, region, mode: modeId, rotation, createCanvas: make };
+    const tile = renderTile(opts) as Canvas;
+    const data = pixels(tile);
+    // Mirrored infill means rotated content never leaves empty corners.
+    for (let i = 3; i < data.length; i += 4) {
+      expect(data[i]).toBeGreaterThanOrEqual(250);
+    }
+    const wrapped = renderTile({ ...opts, wrapRings: 1 }) as Canvas;
+    expect(driftFraction(data, pixels(wrapped))).toBeLessThan(0.002);
+  });
+
+  it("actually changes the pattern", () => {
+    const plain = renderTile({ source, region, mode: "hex-kaleido", createCanvas: make }) as Canvas;
+    const turned = renderTile({
+      source,
+      region,
+      mode: "hex-kaleido",
+      rotation: 0.4,
+      createCanvas: make,
+    }) as Canvas;
+    expect(driftFraction(pixels(plain), pixels(turned))).toBeGreaterThan(0.2);
   });
 });
 
