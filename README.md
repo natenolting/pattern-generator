@@ -1,1 +1,1 @@
-# Tezos Tools
+# Seamless Pattern Generator
