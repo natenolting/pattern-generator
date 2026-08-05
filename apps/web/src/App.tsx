@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LAYOUTS,
   MODES,
+  getLayout,
   getMode,
   normalizeRegion,
   renderSurface,
@@ -89,6 +90,8 @@ export function App() {
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [tilingOpen, setTilingOpen] = useState(true);
+  const [layoutOpen, setLayoutOpen] = useState(true);
 
   const fileInput = useRef<HTMLInputElement>(null);
   const sourceWrap = useRef<HTMLDivElement>(null);
@@ -284,8 +287,31 @@ export function App() {
         </section>
 
         <section>
-          <h2>Tiling</h2>
-          <div className="mode-list" role="listbox" aria-label="Tiling mode">
+          <h2 className="disclosure-head">
+            <button
+              type="button"
+              className="disclosure"
+              aria-expanded={tilingOpen}
+              aria-controls="tiling-list"
+              onClick={() => setTilingOpen((open) => !open)}
+            >
+              <span>Tiling</span>
+              {/* Collapsed, the header is the only place the choice still shows. */}
+              {!tilingOpen && (
+                <span className="disclosure-meta">{mode.label.replace(/ \(.+\)$/, "")}</span>
+              )}
+              <span className="disclosure-mark" aria-hidden="true">
+                {tilingOpen ? "[-]" : "[+]"}
+              </span>
+            </button>
+          </h2>
+          <div
+            id="tiling-list"
+            className="mode-list"
+            role="listbox"
+            aria-label="Tiling mode"
+            hidden={!tilingOpen}
+          >
             {MODES.map((m) => (
               <button
                 key={m.id}
@@ -302,8 +328,28 @@ export function App() {
         </section>
 
         <section>
-          <h2>Layout</h2>
-          <div className="mode-list" role="listbox" aria-label="Tile layout">
+          <h2 className="disclosure-head">
+            <button
+              type="button"
+              className="disclosure"
+              aria-expanded={layoutOpen}
+              aria-controls="layout-list"
+              onClick={() => setLayoutOpen((open) => !open)}
+            >
+              <span>Layout</span>
+              {!layoutOpen && <span className="disclosure-meta">{getLayout(layoutId).label}</span>}
+              <span className="disclosure-mark" aria-hidden="true">
+                {layoutOpen ? "[-]" : "[+]"}
+              </span>
+            </button>
+          </h2>
+          <div
+            id="layout-list"
+            className="mode-list"
+            role="listbox"
+            aria-label="Tile layout"
+            hidden={!layoutOpen}
+          >
             {LAYOUTS.map((l) => (
               <button
                 key={l.id}
