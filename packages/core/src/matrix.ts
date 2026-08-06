@@ -44,3 +44,17 @@ export const swapXY: Mat = [0, 1, 1, 0, 0, 0];
 export function rotateAbout(rad: number, cx: number, cy: number): Mat {
   return compose(translate(cx, cy), rotate(rad), translate(-cx, -cy));
 }
+
+/**
+ * Reflection across the line through (cx, cy) at angle `rad`. Turn the line
+ * onto the x axis, flip, and turn back.
+ */
+export function reflectAbout(rad: number, cx: number, cy: number): Mat {
+  return compose(
+    translate(cx, cy),
+    rotate(rad),
+    flipY(0),
+    rotate(-rad),
+    translate(-cx, -cy),
+  );
+}

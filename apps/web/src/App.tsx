@@ -13,13 +13,9 @@ import {
 import { SelectionBox } from "./SelectionBox";
 import { readSettings, writeSettings } from "./urlState";
 
-const GROUP_LABEL: Record<string, string> = {
-  mirror: "pmm",
-  spin: "p2",
-  pinwheel: "p4",
-  "square-kaleido": "p4m",
-  "hex-kaleido": "p6m",
-};
+/** Split "Hex kaleidoscope (p6m)" into its name and its wallpaper group. */
+const modeName = (label: string) => label.replace(/ \(.+\)$/, "");
+const modeGroup = (label: string) => label.match(/\(([^)]+)\)$/)?.[1] ?? "";
 
 const createCanvas = (w: number, h: number) => {
   const canvas = document.createElement("canvas");
@@ -278,9 +274,8 @@ export function App() {
               )}
               {mode.aspect !== null && (
                 <p className="source-hint">
-                  {mode.label.replace(/ \(.+\)$/, "")} needs a fixed{" "}
-                  {mode.aspect === 1 ? "1:1" : "√3:1"} region, so height follows width. Mirror and
-                  Spin take any shape.
+                  {modeName(mode.label)} needs a fixed {mode.aspectLabel} region, so height follows
+                  width. The straight, mirror, glide and spin modes take any shape.
                 </p>
               )}
             </>
@@ -319,9 +314,7 @@ export function App() {
             >
               <span>Tiling</span>
               {/* Collapsed, the header is the only place the choice still shows. */}
-              {!tilingOpen && (
-                <span className="disclosure-meta">{mode.label.replace(/ \(.+\)$/, "")}</span>
-              )}
+              {!tilingOpen && <span className="disclosure-meta">{modeName(mode.label)}</span>}
               <span className="disclosure-mark" aria-hidden="true">
                 {tilingOpen ? "[-]" : "[+]"}
               </span>
@@ -342,8 +335,8 @@ export function App() {
                 className={`mode-btn${m.id === modeId ? " active" : ""}`}
                 onClick={() => setModeId(m.id)}
               >
-                {m.label.replace(/ \(.+\)$/, "")}
-                <span className="group">{GROUP_LABEL[m.id]}</span>
+                {modeName(m.label)}
+                <span className="group">{modeGroup(m.label)}</span>
               </button>
             ))}
           </div>

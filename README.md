@@ -18,17 +18,36 @@ symmetry operations (mirrors, rotations) into a tile that repeats with no seams.
 
 ## Tiling modes
 
-| Mode | Wallpaper group | Region aspect |
-|---|---|---|
-| `mirror` | pmm | any |
-| `spin` | p2 | any |
-| `pinwheel` | p4 | 1:1 |
-| `square-kaleido` | p4m | 1:1 |
-| `hex-kaleido` | p6m | √3:1 |
+All 17 wallpaper groups, plainest first.
+
+| Mode | Wallpaper group | Region aspect | Sampled domain |
+|---|---|---|---|
+| `straight` | p1 | any | whole region |
+| `single-mirror` | pm | any | whole region |
+| `mirror` | pmm | any | whole region |
+| `glide` | pg | any | whole region |
+| `spin` | p2 | any | whole region |
+| `mirror-spin` | pmg | any | whole region |
+| `double-glide` | pgg | any | whole region |
+| `pinwheel` | p4 | 1:1 | whole region |
+| `square-kaleido` | p4m | 1:1 | diagonal half |
+| `pinwheel-kaleido` | p4g | 1:1 | diagonal half |
+| `triple-spin` | p3 | √3:1 | inscribed 60-120 rhombus |
+| `rhombus-kaleido` | p31m | √3:1 | half that rhombus |
+| `hex-spin` | p6 | 2:√3 | inscribed equilateral triangle |
+| `triangle-kaleido` | p3m1 | 2:√3 | same triangle |
+| `hex-kaleido` | p6m | √3:1 | 30-60-90 triangle |
+
+Two of the 17 need no mode of their own — they are a mode on a staggered
+lattice: cm is `single-mirror` + `half-brick`, cmm is `mirror` + `half-drop`.
 
 Modes with a fixed aspect need it for their geometry: the hex kaleidoscope
-samples a 30-60-90 triangle, so its region is locked to √3:1. `mirror` and
-`spin` take any shape.
+samples a 30-60-90 triangle, so its region is locked to √3:1. Where the domain
+is a polygon inscribed in the region, the region's corners outside it go unused.
+The p1/pm/pg/p2/pmg/pgg modes take any shape.
+
+Mirror-free groups (p1, pg, p2, pgg, p3, p4, p6) keep a photo's content
+un-reflected, which reads far less kaleidoscopic than the mirror groups.
 
 ## Layouts
 
@@ -41,7 +60,8 @@ Layouts stagger finished tiles against each other and combine with every mode:
 The source can be rotated under the selection box. Content that rotates in from
 outside the region is filled by mirroring, so the sample never has empty corners.
 
-More modes (full 17-group coverage, Cairo, etc.) tracked in
+Methods beyond the wallpaper groups (graphcut seamless tiles, Wang/Truchet
+stochastic tilings, Droste spirals, aperiodic tilings) are tracked in
 `docs/brainstorms/2026-08-05-seamless-pattern-generator-requirements.md`.
 
 ## Develop

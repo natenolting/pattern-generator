@@ -35,11 +35,11 @@ program
     if (opts.listModes) {
       console.log("MODES");
       for (const m of MODES) {
-        const aspect = m.aspect ? `aspect ${m.aspect.toFixed(4)}` : "any aspect";
-        console.log(`  ${m.id.padEnd(16)} ${m.label} (${aspect})`);
+        const aspect = m.aspect ? `${m.aspectLabel} region` : "any aspect";
+        console.log(`  ${m.id.padEnd(18)} ${m.label} (${aspect})`);
       }
       console.log("LAYOUTS");
-      for (const l of LAYOUTS) console.log(`  ${l.id.padEnd(16)} ${l.label}`);
+      for (const l of LAYOUTS) console.log(`  ${l.id.padEnd(18)} ${l.label}`);
       return;
     }
 
