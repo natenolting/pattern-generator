@@ -40,6 +40,18 @@ function defaultRegion(imageWidth: number, imageHeight: number, aspect: number |
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
+/** Detents the rotation slider sticks to. The typed field ignores them. */
+const SNAP_ANGLES = Array.from({ length: 25 }, (_, i) => i * 15);
+const SNAP_WINDOW = 3;
+
+/** Pull a dragged angle onto the nearest detent, but only from close range. */
+function snapAngle(deg: number): number {
+  const nearest = SNAP_ANGLES.reduce((best, angle) =>
+    Math.abs(angle - deg) < Math.abs(best - deg) ? angle : best,
+  );
+  return Math.abs(nearest - deg) <= SNAP_WINDOW ? nearest : deg;
+}
+
 /** Keep a region inside the image and on the mode's aspect, if it has one. */
 function fitRegion(
   region: Region,
@@ -92,13 +104,23 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [tilingOpen, setTilingOpen] = useState(true);
   const [layoutOpen, setLayoutOpen] = useState(true);
+  // Held as text so a half-typed "47." survives the keystroke that produced it.
+  const [rotationText, setRotationText] = useState(() => String(INITIAL.rotation));
 
+  // Which input modality drove the last slider change; decides snapping.
+  const sliderKeyed = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const sourceWrap = useRef<HTMLDivElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
   const [sourceWidth, setSourceWidth] = useState(0);
 
   const mode = getMode(modeId);
+
+  /** Set rotation from a control that owns the value outright: slider, reset. */
+  const setRotation = useCallback((deg: number) => {
+    setRotationDeg(deg);
+    setRotationText(String(deg));
+  }, []);
 
   const loadFile = useCallback((file: File | Blob) => {
     const url = URL.createObjectURL(file);
@@ -367,21 +389,46 @@ export function App() {
         <section>
           <h2>Rotation</h2>
           <div className="slider-row">
-            <input
-              type="range"
-              min={0}
-              max={360}
-              step={1}
-              value={rotationDeg}
-              aria-label="Source rotation in degrees"
-              onChange={(e) => setRotationDeg(Number(e.target.value))}
-            />
-            <output>{rotationDeg}°</output>
-            <button
-              className="btn secondary"
-              disabled={rotationDeg === 0}
-              onClick={() => setRotationDeg(0)}
-            >
+            <div className="rotation-slider">
+              <input
+                type="range"
+                min={0}
+                max={360}
+                step={1}
+                value={rotationDeg}
+                aria-label="Source rotation in degrees"
+                onPointerDown={() => (sliderKeyed.current = false)}
+                onKeyDown={() => (sliderKeyed.current = true)}
+                onChange={(e) => {
+                  const deg = Number(e.target.value);
+                  // Snapping a 1-degree key step would pin the thumb to the
+                  // detent it starts on, so keys move the raw value.
+                  setRotation(sliderKeyed.current ? deg : snapAngle(deg));
+                }}
+              />
+              <div className="detents" aria-hidden="true" />
+            </div>
+            <label className="rotation-exact">
+              <input
+                type="number"
+                min={0}
+                max={360}
+                step={0.1}
+                value={rotationText}
+                aria-label="Exact rotation in degrees"
+                onChange={(e) => {
+                  setRotationText(e.target.value);
+                  const deg = Number(e.target.value);
+                  if (e.target.value.trim() !== "" && Number.isFinite(deg)) {
+                    setRotationDeg(clamp(deg, 0, 360));
+                  }
+                }}
+                // Discard whatever the field was left showing if it never parsed.
+                onBlur={() => setRotationText(String(rotationDeg))}
+              />
+              <span aria-hidden="true">°</span>
+            </label>
+            <button className="btn secondary" disabled={rotationDeg === 0} onClick={() => setRotation(0)}>
               Reset
             </button>
           </div>
