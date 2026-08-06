@@ -257,6 +257,7 @@ body {
 .slider-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
@@ -286,10 +287,65 @@ body {
   cursor: ew-resize;
 }
 
-.slider-row output {
-  min-width: 3.5ch;
+/* Own row: 360 degrees across the full sidebar beats 360 across what is left
+   over next to the field and the button. */
+.rotation-slider {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* The shared rule's `flex: 1` grows along this column's axis, which would
+   stretch the 3px track into a block. Pin it back to its own height. */
+.rotation-slider input[type="range"] {
+  flex: none;
+  width: 100%;
+  height: 3px;
+}
+
+/*
+ * Detent marks every 15 degrees. The thumb is 14px wide, so its centre only
+ * travels between 7px and (width - 7px); the side margin lines the ticks up
+ * with where the thumb can actually stop.
+ */
+.detents {
+  height: 5px;
+  margin: 0 6px;
+  /* Every 15 degrees, with a taller mark on each quarter turn. */
+  background:
+    repeating-linear-gradient(to right, var(--nn-black) 0 1px, transparent 1px calc(100% / 4))
+      left top / 100% 5px no-repeat,
+    repeating-linear-gradient(to right, var(--nn-grey) 0 1px, transparent 1px calc(100% / 24))
+      left top / 100% 3px no-repeat;
+}
+
+.rotation-exact {
+  display: flex;
+  align-items: baseline;
+  gap: 0.15rem;
+}
+
+.rotation-exact input {
+  width: 8ch;
+  padding: 0.2rem 0.3rem;
+  background: var(--nn-white);
+  border: var(--nn-border);
+  color: var(--nn-black);
+  font: inherit;
+  font-size: 0.8125rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  /* Spinners clip the value inside a field this narrow, and the theme has no
+     other button chrome. Arrow keys still step the value. */
+  appearance: textfield;
+}
+
+.rotation-exact input::-webkit-outer-spin-button,
+.rotation-exact input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 /* ---------- mode list ---------- */
