@@ -16,7 +16,18 @@ interface Props {
 
 const MIN_SIZE = 16;
 
+/** Arrow-key step in natural pixels; shift takes the coarse one. */
+const STEP = 1;
+const STEP_COARSE = 10;
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 export function SelectionBox({ region, scale, imageWidth, imageHeight, aspect, onChange }: Props) {
   const drag = useRef<{
@@ -82,11 +93,52 @@ export function SelectionBox({ region, scale, imageWidth, imageHeight, aspect, o
     if (drag.current?.pointerId === e.pointerId) drag.current = null;
   }
 
+  /**
+   * Keyboard equivalent of the pointer drags: arrows move, alt+arrows resize
+   * from the top-left corner, shift takes the coarse step. Aspect-locked modes
+   * size on one axis and derive the other, same as a corner drag.
+   */
+  function onKeyDown(e: React.KeyboardEvent) {
+    const dir = ARROWS[e.key];
+    if (!dir) return;
+    e.preventDefault();
+
+    const [sx, sy] = dir;
+    const step = e.shiftKey ? STEP_COARSE : STEP;
+
+    if (!e.altKey) {
+      onChange({
+        ...region,
+        x: clamp(region.x + sx * step, 0, imageWidth - region.w),
+        y: clamp(region.y + sy * step, 0, imageHeight - region.h),
+      });
+      return;
+    }
+
+    if (aspect !== null) {
+      // Either axis grows the box; the aspect decides the other side.
+      let w = clamp(region.w + (sx || sy) * step, MIN_SIZE, imageWidth - region.x);
+      let h = w / aspect;
+      if (region.y + h > imageHeight) {
+        h = imageHeight - region.y;
+        w = h * aspect;
+      }
+      onChange({ ...region, w, h });
+      return;
+    }
+
+    onChange({
+      ...region,
+      w: clamp(region.w + sx * step, MIN_SIZE, imageWidth - region.x),
+      h: clamp(region.h + sy * step, MIN_SIZE, imageHeight - region.y),
+    });
+  }
+
   return (
     <div
       className="selection"
-      role="slider"
-      aria-label="Sample region"
+      role="group"
+      aria-label="Sample region. Arrow keys move, alt plus arrow keys resize, shift for larger steps."
       tabIndex={0}
       style={{
         left: region.x * scale,
@@ -97,7 +149,12 @@ export function SelectionBox({ region, scale, imageWidth, imageHeight, aspect, o
       onPointerDown={begin("move")}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onKeyDown={onKeyDown}
     >
+      {/* The label can't re-announce on its own, so the value rides a live region. */}
+      <span className="sr-only" role="status">
+        {`x ${Math.round(region.x)}, y ${Math.round(region.y)}, ${Math.round(region.w)} by ${Math.round(region.h)} pixels`}
+      </span>
       {(["nw", "ne", "sw", "se"] as const).map((corner) => (
         <div
           key={corner}

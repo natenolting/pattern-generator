@@ -26,7 +26,21 @@
    */
   --nn-hover: var(--sandy-clay);
   --nn-hover-ink: var(--nn-black);
+  /* Graphite thinned against the page: 5.3:1, so it reads as demoted while
+     staying above the text floor, which grey-olive (2.8:1) cannot. */
+  --nn-muted: color-mix(in srgb, var(--graphite) 72%, var(--white));
   --nn-border: 3px solid var(--nn-black);
+}
+
+/* Announced, not shown: live values for controls that only look like controls. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 * {
@@ -57,6 +71,26 @@ body {
 .app {
   display: flex;
   height: 100%;
+}
+
+/* The window is the drop target even after the drop zone is replaced by the
+   source preview, so the ring is what confirms a drag is live. */
+.app.drag-over {
+  outline: 6px solid var(--nn-link);
+  outline-offset: -6px;
+}
+
+.drop-badge {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.75rem;
+  background: var(--nn-black);
+  color: var(--nn-white);
+  border: var(--nn-border);
+  text-transform: uppercase;
+  pointer-events: none;
 }
 
 /* ---------- sidebar ---------- */
@@ -142,8 +176,13 @@ body {
 /* ---------- source / drop zone ---------- */
 
 .dropzone {
+  display: block;
+  width: 100%;
+  background: none;
   border: 3px dashed var(--nn-black);
   padding: 2rem 1rem;
+  color: inherit;
+  font: inherit;
   text-align: center;
   cursor: pointer;
 }
@@ -180,6 +219,15 @@ body {
   font-size: 0.75rem;
   text-transform: uppercase;
   margin: 0.5rem 0 0;
+}
+
+/* Raspberry border rather than a raspberry fill: the fill is the "selected"
+   state on the mode buttons and can't also mean "something went wrong". */
+.source-error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 3px solid var(--nn-link);
+  font-size: 0.8125rem;
 }
 
 /* ---------- selection box ---------- */
@@ -247,9 +295,13 @@ body {
   font-size: 0.8125rem;
 }
 
+/* Recedes, matching the disabled buttons. A black fill reads as the loudest
+   thing in the row, which is exactly backwards for a locked field. */
 .field-grid input:disabled {
-  background: var(--nn-black);
-  color: var(--nn-white);
+  background: var(--nn-white);
+  border-color: var(--nn-grey);
+  color: var(--nn-muted);
+  cursor: not-allowed;
 }
 
 /* ---------- rotation slider ---------- */
@@ -469,7 +521,9 @@ body {
 .btn:focus-visible,
 .mode-btn:focus-visible,
 .disclosure:focus-visible,
-.dropzone:focus-visible {
+.dropzone:focus-visible,
+/* The selection box is bordered raspberry, so a raspberry ring vanishes on it. */
+.selection:focus-visible {
   outline-color: var(--nn-black);
 }
 

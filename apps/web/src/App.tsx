@@ -97,6 +97,8 @@ export function App() {
   const [region, setRegion] = useState<Region | null>(INITIAL.region);
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [tilingOpen, setTilingOpen] = useState(true);
   const [layoutOpen, setLayoutOpen] = useState(true);
@@ -105,6 +107,8 @@ export function App() {
 
   // Which input modality drove the last slider change; decides snapping.
   const sliderKeyed = useRef(false);
+  // dragleave fires when the pointer crosses into a child, so depth, not a flag.
+  const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const sourceWrap = useRef<HTMLDivElement>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
@@ -121,12 +125,21 @@ export function App() {
   const loadFile = useCallback((file: File | Blob) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
+    setLoading(true);
+    setLoadError(null);
     img.onload = () => {
+      setLoading(false);
       // The URL stays alive for the sidebar <img>; release the previous one.
       setImage((prev) => {
         if (prev?.src.startsWith("blob:")) URL.revokeObjectURL(prev.src);
         return img;
       });
+    };
+    // Decoding fails silently otherwise: no image, no message, nothing to retry.
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setLoading(false);
+      setLoadError("That file couldn't be read as an image. Try a PNG, JPEG, or WebP.");
     };
     img.src = url;
   }, []);
@@ -173,10 +186,14 @@ export function App() {
 
     const paint = () => {
       const { clientWidth, clientHeight } = canvas;
-      canvas.width = clientWidth;
-      canvas.height = clientHeight;
+      // Back the canvas at device resolution; a CSS-pixel buffer gets upscaled
+      // to the display and the preview — the thing being judged — reads soft.
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(clientWidth * dpr);
+      canvas.height = Math.round(clientHeight * dpr);
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
+      ctx.scale(dpr, dpr);
       const pattern = ctx.createPattern(tile, "repeat");
       if (!pattern) return;
       ctx.fillStyle = pattern;
@@ -186,7 +203,13 @@ export function App() {
     paint();
     const ro = new ResizeObserver(paint);
     ro.observe(canvas);
-    return () => ro.disconnect();
+    // Repaint when the window moves to a display with a different pixel ratio.
+    const dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprQuery.addEventListener("change", paint);
+    return () => {
+      ro.disconnect();
+      dprQuery.removeEventListener("change", paint);
+    };
   }, [tile]);
 
   // Paste-to-load.
@@ -219,17 +242,27 @@ export function App() {
 
   return (
     <div
-      className="app"
-      onDragOver={(e) => {
-        e.preventDefault();
+      className={`app${dragOver ? " drag-over" : ""}`}
+      onDragEnter={() => {
+        dragDepth.current += 1;
         setDragOver(true);
       }}
-      onDragLeave={() => setDragOver(false)}
+      onDragOver={(e) => e.preventDefault()}
+      onDragLeave={() => {
+        dragDepth.current -= 1;
+        if (dragDepth.current <= 0) {
+          dragDepth.current = 0;
+          setDragOver(false);
+        }
+      }}
       onDrop={(e) => {
         e.preventDefault();
+        dragDepth.current = 0;
         setDragOver(false);
         const file = e.dataTransfer.files[0];
-        if (file?.type.startsWith("image/")) loadFile(file);
+        if (!file) return;
+        if (file.type.startsWith("image/")) loadFile(file);
+        else setLoadError(`“${file.name}” isn't an image. Try a PNG, JPEG, or WebP.`);
       }}
     >
       <aside className="sidebar">
@@ -280,15 +313,24 @@ export function App() {
               )}
             </>
           ) : (
-            <div
+            // A real button, so Enter and Space both activate it for free.
+            <button
+              type="button"
               className={`dropzone${dragOver ? " drag-over" : ""}`}
-              role="button"
-              tabIndex={0}
               onClick={() => fileInput.current?.click()}
-              onKeyDown={(e) => e.key === "Enter" && fileInput.current?.click()}
             >
-              Drop, paste, or click to load an image
-            </div>
+              {loading ? "Loading image…" : "Drop, paste, or click to load an image"}
+            </button>
+          )}
+          {loadError && (
+            <p className="source-error" role="alert">
+              {loadError}
+            </p>
+          )}
+          {loading && image && (
+            <p className="source-hint" role="status">
+              Loading image…
+            </p>
           )}
           <input
             ref={fileInput}
@@ -501,6 +543,14 @@ export function App() {
           <div className="empty">Load an image to begin</div>
         )}
       </main>
+
+      {/* Once an image is loaded the drop zone is gone, so the whole-window
+          drop target needs feedback of its own. */}
+      {dragOver && image && (
+        <div className="drop-badge" aria-hidden="true">
+          Drop to replace
+        </div>
+      )}
     </div>
   );
 }
