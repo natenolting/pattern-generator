@@ -100,6 +100,23 @@ function download(canvas: HTMLCanvasElement, filename: string) {
   }, "image/png");
 }
 
+/** "A, B and C" — the Oxford-comma-free list this app's prose uses. */
+function sentenceList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * Which modes take a region of any shape, named from the mode table rather
+ * than written out by hand — the sentence used to list four modes and had
+ * already fallen behind the twenty-two the app ships.
+ */
+const FREE_ASPECT_SENTENCE = (() => {
+  const free = MODES.filter((m) => m.aspect === null).map((m) => modeName(m.label).toLowerCase());
+  if (free.length === 0) return "Every mode fixes its region shape.";
+  return `The ${sentenceList(free)} modes take any shape.`;
+})();
+
 const REGION_FIELDS: [keyof Region, string][] = [
   ["x", "X"],
   ["y", "Y"],
@@ -522,7 +539,7 @@ export function App() {
               {mode.aspect !== null && (
                 <p className="source-hint">
                   {modeName(mode.label)} needs a fixed {mode.aspectLabel} region, so height follows
-                  width. The straight, mirror, glide and spin modes take any shape.
+                  width. {FREE_ASPECT_SENTENCE}
                 </p>
               )}
             </>
