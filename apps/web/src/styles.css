@@ -128,8 +128,15 @@ body {
   display: inline-block;
 }
 
+/*
+ * Three sizes in the whole app: 1.5rem for the wordmark, this for body and
+ * headings, 0.75rem for metadata. A heading used to be 0.875 — smaller than
+ * the 0.9375 body it introduced — and inputs took a fourth size at 0.8125,
+ * four near-equal steps that read as no scale at all. Case, weight and the
+ * muted ink carry the tiering instead.
+ */
 .sidebar h2 {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   text-transform: uppercase;
   margin: 0 0 0.5rem;
 }
@@ -237,7 +244,6 @@ body {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
   border: 3px solid var(--nn-link);
-  font-size: 0.8125rem;
 }
 
 /* ---------- selection box ---------- */
@@ -351,7 +357,7 @@ body {
   border: var(--nn-border);
   color: var(--nn-black);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 
 /* Recedes, matching the disabled buttons. A black fill reads as the loudest
@@ -409,7 +415,7 @@ body {
   border: var(--nn-border);
   color: var(--nn-black);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -495,7 +501,7 @@ body {
   border: var(--nn-border);
   color: var(--nn-black);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   /* Spinners clip the value inside a field this narrow, and the theme has no
