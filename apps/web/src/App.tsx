@@ -621,12 +621,15 @@ export function App() {
                   onChange={setMorphRotationDeg}
                   name="Rotation at the far end of the morph"
                 />
-                <div className="mode-list">
+                <h3 className="field-head">Direction</h3>
+                {/* Two exclusive choices, so a radiogroup — `option` outside a
+                    listbox is a role screen readers cannot place. */}
+                <div className="mode-list" role="radiogroup" aria-label="Morph direction">
                   {(["x", "y"] as const).map((axis) => (
                     <button
                       key={axis}
-                      role="option"
-                      aria-selected={axis === morphAxis}
+                      role="radio"
+                      aria-checked={axis === morphAxis}
                       className={`mode-btn${axis === morphAxis ? " active" : ""}`}
                       onClick={() => setMorphAxis(axis)}
                     >
