@@ -128,8 +128,15 @@ body {
   display: inline-block;
 }
 
+/*
+ * Three sizes in the whole app: 1.5rem for the wordmark, this for body and
+ * headings, 0.75rem for metadata. A heading used to be 0.875 — smaller than
+ * the 0.9375 body it introduced — and inputs took a fourth size at 0.8125,
+ * four near-equal steps that read as no scale at all. Case, weight and the
+ * muted ink carry the tiering instead.
+ */
 .sidebar h2 {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   text-transform: uppercase;
   margin: 0 0 0.5rem;
 }
@@ -164,6 +171,7 @@ body {
   flex: 1;
   font-size: 0.75rem;
   text-align: right;
+  color: var(--nn-muted);
 }
 
 .disclosure-mark {
@@ -227,6 +235,7 @@ body {
   font-size: 0.75rem;
   text-transform: uppercase;
   margin: 0.5rem 0 0;
+  color: var(--nn-muted);
 }
 
 /* Raspberry border rather than a raspberry fill: the fill is the "selected"
@@ -235,7 +244,6 @@ body {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
   border: 3px solid var(--nn-link);
-  font-size: 0.8125rem;
 }
 
 /* ---------- selection box ---------- */
@@ -338,6 +346,7 @@ body {
   gap: 0.15rem;
   font-size: 0.75rem;
   text-transform: uppercase;
+  color: var(--nn-muted);
 }
 
 .field-grid input {
@@ -348,7 +357,7 @@ body {
   border: var(--nn-border);
   color: var(--nn-black);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 
 /* Recedes, matching the disabled buttons. A black fill reads as the loudest
@@ -366,6 +375,7 @@ body {
   margin: 0.75rem 0 0.35rem;
   font-size: 0.75rem;
   text-transform: uppercase;
+  color: var(--nn-muted);
 }
 
 /* Controls that only exist while their switch is on. The rule and the indent
@@ -395,6 +405,7 @@ body {
   gap: 0.15rem;
   font-size: 0.75rem;
   text-transform: uppercase;
+  color: var(--nn-muted);
 }
 
 .field-row input {
@@ -404,7 +415,7 @@ body {
   border: var(--nn-border);
   color: var(--nn-black);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -490,7 +501,7 @@ body {
   border: var(--nn-border);
   color: var(--nn-black);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   /* Spinners clip the value inside a field this narrow, and the theme has no
@@ -538,24 +549,39 @@ body {
 }
 
 @media (hover: hover) {
-  /* Hover fills sandy-clay; raspberry stays reserved for the selected state. The
-     selected button keeps its raspberry fill and takes a sandy-clay inset ring,
-     so it still reads as "already on" while showing hover feedback. */
+  /* Hover fills sandy-clay; raspberry stays reserved for the selected state. */
   .mode-btn:hover {
     background: var(--nn-hover);
     color: var(--nn-hover-ink);
   }
 
+  /* The selected button keeps its raspberry fill — hover must not read as a
+     change of state — and takes a sandy-clay inset ring instead, so hovering it
+     still answers. The ring had been commented out, leaving the one button in
+     each list that gives no hover feedback at all. */
   .mode-btn.active:hover {
     background: var(--nn-link);
     color: var(--nn-white);
-    /* box-shadow: inset 0 0 0 3px var(--nn-hover); */
+    box-shadow: inset 0 0 0 3px var(--nn-hover);
   }
 }
 
 .mode-btn .group {
   font-size: 0.75rem;
   text-transform: none;
+  color: var(--nn-muted);
+}
+
+/* On a filled button the muted ink has nothing to be muted against, so the
+   tag follows the button's own colour. */
+.mode-btn.active .group {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .mode-btn:hover .group {
+    color: inherit;
+  }
 }
 
 /* ---------- export ---------- */
@@ -608,12 +634,18 @@ body {
   color: var(--nn-black);
 }
 
+/*
+ * One way of receding, not three. This used to stack opacity 0.35 over a
+ * grey-olive fill over graphite text, which left the label at roughly 1.5:1 —
+ * disabled is exempt from the contrast rules but still has to be findable, and
+ * Reset at 0 degrees had effectively vanished. Now it matches the disabled
+ * fields: white ground, grey-olive border, muted ink.
+ */
 .btn:disabled {
-  opacity: 0.35;
-  cursor: default;
+  cursor: not-allowed;
+  background-color: var(--nn-white);
   border-color: var(--nn-grey);
-  background-color: var(--nn-grey);
-  color: var(--nn-black);
+  color: var(--nn-muted);
 }
 
 @media (hover: hover) {
@@ -654,22 +686,28 @@ body {
   font-size: 0.75rem;
   text-transform: uppercase;
   margin: 0;
+  color: var(--nn-muted);
 }
 
 /* ---------- preview ---------- */
 
+/* A grid rather than absolute children: the canvas and the empty state used to
+   be positioned at inset 1rem and then sized with calc(100% - 2rem), each one
+   restating the padding this element already declares. The single grid area
+   gives them the same box without the arithmetic. */
 .preview {
   flex: 1;
   position: relative;
   min-width: 0;
+  display: grid;
   padding: 1rem;
 }
 
 .preview canvas {
-  position: absolute;
-  inset: 1rem;
-  width: calc(100% - 2rem);
-  height: calc(100% - 2rem);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   border: var(--nn-border);
 }
 
@@ -679,6 +717,7 @@ body {
   position: absolute;
   top: 2rem;
   right: 2rem;
+  z-index: 1;
   display: flex;
   gap: 0.5rem;
 }
@@ -698,10 +737,64 @@ body {
 }
 
 .preview .empty {
-  position: absolute;
-  inset: 1rem;
   border: var(--nn-border);
   display: grid;
   place-items: center;
   text-transform: uppercase;
+}
+
+/* ---------- numerals ---------- */
+
+/*
+ * Every number that changes under the user — the region fields as a box is
+ * dragged, tile and surface sizes, the cell count — not only the rotation
+ * field. Proportional digits change width as they change value, so figures
+ * shuffle sideways mid-drag.
+ *
+ * After the component rules on purpose: those set `font: inherit`, and the
+ * shorthand resets font-variant-numeric.
+ */
+input[type="number"],
+/* Out-specifies the bare selector above with its own `font: inherit`. */
+.export input[type="number"],
+.tile-meta,
+.disclosure-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- narrow screens ---------- */
+
+/*
+ * Stacked instead of side by side: below this width a 320px sidebar leaves the
+ * preview too little to judge a pattern in and the source thumbnail too little
+ * to aim at. The preview leads — it is what the tool is for — with the controls
+ * under it as a scrolling sheet.
+ *
+ * Last in the file on purpose: these override base rules of equal specificity,
+ * so source order is what decides them.
+ */
+@media (max-width: 760px) {
+  .app,
+  .app.morph-on {
+    --sidebar-w: 100%;
+    flex-direction: column;
+  }
+
+  .preview {
+    order: -1;
+    flex: none;
+    height: 55vh;
+  }
+
+  .sidebar {
+    max-height: 45vh;
+    border-right: none;
+    border-top: var(--nn-border);
+  }
+
+  /* Clear of the preview's own inset and its scale buttons. */
+  .drop-badge {
+    top: auto;
+    bottom: 1rem;
+  }
 }
