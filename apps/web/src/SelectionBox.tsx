@@ -16,6 +16,10 @@ interface Props {
   variant?: "morph";
   /** Corner badge, e.g. "A" / "B" when two boxes are on screen. */
   label?: string;
+  /** Draws above its sibling and takes the corners in any overlap. */
+  active?: boolean;
+  /** Fired when this box is touched, so the caller can make it the active one. */
+  onActivate?(): void;
 }
 
 const MIN_SIZE = 16;
@@ -42,6 +46,8 @@ export function SelectionBox({
   onChange,
   variant,
   label,
+  active,
+  onActivate,
 }: Props) {
   const drag = useRef<{
     mode: "move" | Corner;
@@ -58,6 +64,7 @@ export function SelectionBox({
   function begin(mode: "move" | Corner) {
     return (e: React.PointerEvent) => {
       e.stopPropagation();
+      onActivate?.();
       (e.target as Element).setPointerCapture(e.pointerId);
       drag.current = { mode, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, start: region };
     };
@@ -149,10 +156,11 @@ export function SelectionBox({
 
   return (
     <div
-      className={`selection${variant ? ` selection-${variant}` : ""}`}
+      className={`selection${variant ? ` selection-${variant}` : ""}${active ? " is-active" : ""}`}
       role="group"
       aria-label={`Sample region${label ? ` ${label}` : ""}. Arrow keys move, alt plus arrow keys resize, shift for larger steps.`}
       tabIndex={0}
+      onFocus={onActivate}
       style={{
         left: region.x * scale,
         top: region.y * scale,

@@ -60,6 +60,34 @@ function fitRegion(
   };
 }
 
+/**
+ * Find a spot for a `w` × `h` box that does not sit on top of `taken`. Tries
+ * right, left, below and above in turn, so the two selections start out with
+ * their own corners reachable; falls back to a nudge when the image is too
+ * small to hold both apart.
+ */
+function placeClearOf(
+  taken: Region,
+  w: number,
+  h: number,
+  imageWidth: number,
+  imageHeight: number,
+): Region {
+  const GAP = 8;
+  const y = clamp(taken.y + (taken.h - h) / 2, 0, Math.max(0, imageHeight - h));
+  const x = clamp(taken.x + (taken.w - w) / 2, 0, Math.max(0, imageWidth - w));
+  const candidates: Region[] = [
+    { x: taken.x + taken.w + GAP, y, w, h },
+    { x: taken.x - GAP - w, y, w, h },
+    { x, y: taken.y + taken.h + GAP, w, h },
+    { x, y: taken.y - GAP - h, w, h },
+  ];
+  const fits = candidates.find(
+    (c) => c.x >= 0 && c.y >= 0 && c.x + w <= imageWidth && c.y + h <= imageHeight,
+  );
+  return fits ?? { x: taken.x + taken.w * 0.5, y: taken.y + taken.h * 0.4, w, h };
+}
+
 function download(canvas: HTMLCanvasElement, filename: string) {
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -70,6 +98,97 @@ function download(canvas: HTMLCanvasElement, filename: string) {
     a.click();
     URL.revokeObjectURL(url);
   }, "image/png");
+}
+
+const REGION_FIELDS: [keyof Region, string][] = [
+  ["x", "X"],
+  ["y", "Y"],
+  ["w", "W"],
+  ["h", "H"],
+];
+
+/*
+ * These two live at module scope on purpose. Declared inside App they would be
+ * a new component type on every render, so React would unmount and rebuild
+ * their DOM each time — which dropped focus out of a field after one keystroke.
+ */
+
+/**
+ * Every section header, so a heading always means the same thing: click to
+ * collapse, and read the value off the header once it is closed.
+ */
+function SectionHead({
+  title,
+  controls,
+  open,
+  onToggle,
+  meta,
+}: {
+  title: string;
+  controls: string;
+  open: boolean;
+  onToggle(): void;
+  meta?: string;
+}) {
+  return (
+    <h2 className="disclosure-head">
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={open}
+        aria-controls={controls}
+        onClick={onToggle}
+      >
+        <span>{title}</span>
+        {/* Collapsed, the header is the only place the value still shows. */}
+        {!open && meta && <span className="disclosure-meta">{meta}</span>}
+        <span className="disclosure-mark" aria-hidden="true">
+          {open ? "[-]" : "[+]"}
+        </span>
+      </button>
+    </h2>
+  );
+}
+
+/**
+ * The four numeric fields for one selection. B is the harder box to hit with a
+ * pointer, so it gets the same typed path A has rather than drag-only.
+ */
+function RegionFields({
+  value,
+  onEdit,
+  idPrefix,
+  imageWidth,
+  imageHeight,
+  aspect,
+}: {
+  value: Region;
+  onEdit(next: Region): void;
+  idPrefix: string;
+  imageWidth: number;
+  imageHeight: number;
+  aspect: number | null;
+}) {
+  return (
+    <div className="field-grid">
+      {REGION_FIELDS.map(([field, label]) => (
+        <label key={field} htmlFor={`${idPrefix}-${field}`}>
+          {label}
+          <input
+            id={`${idPrefix}-${field}`}
+            type="number"
+            value={Math.round(value[field])}
+            disabled={field === "h" && aspect !== null}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (!Number.isFinite(n)) return;
+              onEdit(fitRegion({ ...value, [field]: n }, imageWidth, imageHeight, aspect));
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  );
 }
 
 const INITIAL = readSettings(location.search, {
@@ -92,6 +211,9 @@ export function App() {
   const [morphSteps, setMorphSteps] = useState(INITIAL.morph?.steps ?? 6);
   const [morphAxis, setMorphAxis] = useState<"x" | "y">(INITIAL.morph?.axis ?? "x");
   const [morphOpen, setMorphOpen] = useState(false);
+  // Which selection owns the corners where the two boxes overlap.
+  const [activeBox, setActiveBox] = useState<"a" | "b">("a");
+  const [fitPreview, setFitPreview] = useState(INITIAL.morph !== null);
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -99,6 +221,10 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [tilingOpen, setTilingOpen] = useState(true);
   const [layoutOpen, setLayoutOpen] = useState(true);
+  const [sourceOpen, setSourceOpen] = useState(true);
+  const [rotationOpen, setRotationOpen] = useState(true);
+  const [exportOpen, setExportOpen] = useState(true);
+  const [shareOpen, setShareOpen] = useState(true);
   // dragleave fires when the pointer crosses into a child, so depth, not a flag.
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -144,22 +270,25 @@ export function App() {
   }, [image, mode.aspect]);
 
   /**
-   * The morph's far end starts as a smaller box offset from the near one, so
-   * turning metamorphosis on shows a morph rather than a flat repeat.
+   * The morph's far end starts as a smaller box placed clear of the near one,
+   * so turning metamorphosis on shows a morph rather than a flat repeat — and
+   * so neither box's corners start out buried under the other's.
    */
   useEffect(() => {
     if (!morphOn || !image || !region || morphRegion) return;
     const w = region.w * 0.6;
     const h = mode.aspect ? w / mode.aspect : region.h * 0.6;
     setMorphRegion(
-      fitRegion(
-        { x: region.x + region.w * 0.5, y: region.y + region.h * 0.4, w, h },
-        image.width,
-        image.height,
-        mode.aspect,
-      ),
+      fitRegion(placeClearOf(region, w, h, image.width, image.height), image.width, image.height, mode.aspect),
     );
   }, [morphOn, image, region, morphRegion, mode.aspect]);
+
+  // A morph tile is `steps` cells wide, so at 1:1 the pane would show a slice
+  // of one cycle. Switching the morph on switches the preview to fit; the user
+  // can go back to 1:1 from the toolbar.
+  useEffect(() => {
+    if (morphOn) setFitPreview(true);
+  }, [morphOn]);
 
   useEffect(() => {
     writeSettings({
@@ -248,11 +377,19 @@ export function App() {
       canvas.height = Math.round(clientHeight * dpr);
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.scale(dpr, dpr);
+      // Fit shrinks the tile until a whole repeat is on screen; a morph tile is
+      // as many cells wide as the cycle has steps, so at 1:1 the pane shows a
+      // fraction of one cycle and the dissolve is invisible. Never magnifies —
+      // a tile smaller than the pane already repeats into view.
+      const zoom =
+        fitPreview && tile.width > 0 && tile.height > 0
+          ? Math.min(1, clientWidth / tile.width, clientHeight / tile.height)
+          : 1;
+      ctx.scale(dpr * zoom, dpr * zoom);
       const pattern = ctx.createPattern(tile, "repeat");
       if (!pattern) return;
       ctx.fillStyle = pattern;
-      ctx.fillRect(0, 0, clientWidth, clientHeight);
+      ctx.fillRect(0, 0, clientWidth / zoom, clientHeight / zoom);
     };
 
     paint();
@@ -265,7 +402,7 @@ export function App() {
       ro.disconnect();
       dprQuery.removeEventListener("change", paint);
     };
-  }, [tile]);
+  }, [tile, fitPreview]);
 
   // Paste-to-load.
   useEffect(() => {
@@ -282,22 +419,9 @@ export function App() {
 
   const scale = image && sourceWidth ? sourceWidth / image.width : 1;
 
-  /** Edit one field of the region from a numeric input. */
-  const editRegion = (field: keyof Region, value: number) => {
-    if (!image || !region || !Number.isFinite(value)) return;
-    setRegion(fitRegion({ ...region, [field]: value }, image.width, image.height, mode.aspect));
-  };
-
-  const regionFields: [keyof Region, string][] = [
-    ["x", "X"],
-    ["y", "Y"],
-    ["w", "W"],
-    ["h", "H"],
-  ];
-
   return (
     <div
-      className={`app${dragOver ? " drag-over" : ""}`}
+      className={`app${dragOver ? " drag-over" : ""}${morphOn ? " morph-on" : ""}`}
       onDragEnter={() => {
         dragDepth.current += 1;
         setDragOver(true);
@@ -326,8 +450,15 @@ export function App() {
         </h1>
 
         <section>
-          <h2>Source</h2>
-          {image ? (
+          <SectionHead
+            title="Source"
+            controls="source-panel"
+            open={sourceOpen}
+            onToggle={() => setSourceOpen((open) => !open)}
+            meta={image ? `${image.width} × ${image.height}` : "Empty"}
+          />
+          <div id="source-panel" hidden={!sourceOpen}>
+            {image ? (
             <>
               <div ref={sourceWrap} className="source-wrap">
                 <img src={image.src} alt="Source" />
@@ -340,6 +471,8 @@ export function App() {
                     aspect={mode.aspect}
                     onChange={setRegion}
                     label={morphOn ? "A" : undefined}
+                    active={!morphOn || activeBox === "a"}
+                    onActivate={() => setActiveBox("a")}
                   />
                 )}
                 {morphOn && morphRegion && (
@@ -352,6 +485,8 @@ export function App() {
                     onChange={setMorphRegion}
                     variant="morph"
                     label="B"
+                    active={activeBox === "b"}
+                    onActivate={() => setActiveBox("b")}
                   />
                 )}
               </div>
@@ -359,19 +494,30 @@ export function App() {
                 Drag to move · corners resize · drop or paste a new image anytime
               </p>
               {region && (
-                <div className="field-grid">
-                  {regionFields.map(([field, label]) => (
-                    <label key={field}>
-                      {label}
-                      <input
-                        type="number"
-                        value={Math.round(region[field])}
-                        disabled={field === "h" && mode.aspect !== null}
-                        onChange={(e) => editRegion(field, Number(e.target.value))}
-                      />
-                    </label>
-                  ))}
-                </div>
+                <>
+                  {morphOn && <h3 className="field-head">Region A</h3>}
+                  <RegionFields
+                    value={region}
+                    onEdit={setRegion}
+                    idPrefix="a"
+                    imageWidth={image.width}
+                    imageHeight={image.height}
+                    aspect={mode.aspect}
+                  />
+                </>
+              )}
+              {morphOn && morphRegion && (
+                <>
+                  <h3 className="field-head">Region B</h3>
+                  <RegionFields
+                    value={morphRegion}
+                    onEdit={setMorphRegion}
+                    idPrefix="b"
+                    imageWidth={image.width}
+                    imageHeight={image.height}
+                    aspect={mode.aspect}
+                  />
+                </>
               )}
               {mode.aspect !== null && (
                 <p className="source-hint">
@@ -400,36 +546,28 @@ export function App() {
               Loading image…
             </p>
           )}
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) loadFile(file);
-              e.target.value = "";
-            }}
-          />
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) loadFile(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
         </section>
 
         <section>
-          <h2 className="disclosure-head">
-            <button
-              type="button"
-              className="disclosure"
-              aria-expanded={tilingOpen}
-              aria-controls="tiling-list"
-              onClick={() => setTilingOpen((open) => !open)}
-            >
-              <span>Tiling</span>
-              {/* Collapsed, the header is the only place the choice still shows. */}
-              {!tilingOpen && <span className="disclosure-meta">{modeName(mode.label)}</span>}
-              <span className="disclosure-mark" aria-hidden="true">
-                {tilingOpen ? "[-]" : "[+]"}
-              </span>
-            </button>
-          </h2>
+          <SectionHead
+            title="Tiling"
+            controls="tiling-list"
+            open={tilingOpen}
+            onToggle={() => setTilingOpen((open) => !open)}
+            meta={modeName(mode.label)}
+          />
           <div
             id="tiling-list"
             className="mode-list"
@@ -453,21 +591,13 @@ export function App() {
         </section>
 
         <section>
-          <h2 className="disclosure-head">
-            <button
-              type="button"
-              className="disclosure"
-              aria-expanded={layoutOpen}
-              aria-controls="layout-list"
-              onClick={() => setLayoutOpen((open) => !open)}
-            >
-              <span>Layout</span>
-              {!layoutOpen && <span className="disclosure-meta">{getLayout(layoutId).label}</span>}
-              <span className="disclosure-mark" aria-hidden="true">
-                {layoutOpen ? "[-]" : "[+]"}
-              </span>
-            </button>
-          </h2>
+          <SectionHead
+            title="Layout"
+            controls="layout-list"
+            open={layoutOpen}
+            onToggle={() => setLayoutOpen((open) => !open)}
+            meta={getLayout(layoutId).label}
+          />
           <div
             id="layout-list"
             className="mode-list"
@@ -490,23 +620,13 @@ export function App() {
         </section>
 
         <section>
-          <h2 className="disclosure-head">
-            <button
-              type="button"
-              className="disclosure"
-              aria-expanded={morphOpen}
-              aria-controls="morph-panel"
-              onClick={() => setMorphOpen((open) => !open)}
-            >
-              <span>Metamorphosis</span>
-              {!morphOpen && (
-                <span className="disclosure-meta">{morphOn ? `${morphSteps} cells` : "Off"}</span>
-              )}
-              <span className="disclosure-mark" aria-hidden="true">
-                {morphOpen ? "[-]" : "[+]"}
-              </span>
-            </button>
-          </h2>
+          <SectionHead
+            title="Metamorphosis"
+            controls="morph-panel"
+            open={morphOpen}
+            onToggle={() => setMorphOpen((open) => !open)}
+            meta={morphOn ? `${morphSteps} cells` : "Off"}
+          />
           <div id="morph-panel" hidden={!morphOpen}>
             <div className="mode-list">
               <button
@@ -520,12 +640,14 @@ export function App() {
               </button>
             </div>
             {morphOn && (
-              <>
+              // Ruled and indented: these are settings of the switch above, not
+              // siblings of it, and nothing else in the panel said so.
+              <div className="subpanel">
                 <p className="source-hint">
                   The pattern dissolves from selection A into B and back, so the whole cycle still
                   repeats. Drag box B on the source.
                 </p>
-                <div className="field-grid">
+                <div className="field-row">
                   <label>
                     Cells
                     <input
@@ -551,12 +673,15 @@ export function App() {
                   onChange={setMorphRotationDeg}
                   name="Rotation at the far end of the morph"
                 />
-                <div className="mode-list">
+                <h3 className="field-head">Direction</h3>
+                {/* Two exclusive choices, so a radiogroup — `option` outside a
+                    listbox is a role screen readers cannot place. */}
+                <div className="mode-list" role="radiogroup" aria-label="Morph direction">
                   {(["x", "y"] as const).map((axis) => (
                     <button
                       key={axis}
-                      role="option"
-                      aria-selected={axis === morphAxis}
+                      role="radio"
+                      aria-checked={axis === morphAxis}
                       className={`mode-btn${axis === morphAxis ? " active" : ""}`}
                       onClick={() => setMorphAxis(axis)}
                     >
@@ -565,18 +690,33 @@ export function App() {
                     </button>
                   ))}
                 </div>
-              </>
+              </div>
             )}
           </div>
         </section>
 
         <section>
-          <h2>Rotation</h2>
-          <AngleSlider value={rotationDeg} onChange={setRotationDeg} name="Source rotation" />
+          <SectionHead
+            title="Rotation"
+            controls="rotation-panel"
+            open={rotationOpen}
+            onToggle={() => setRotationOpen((open) => !open)}
+            meta={`${Math.round(rotationDeg)}°`}
+          />
+          <div id="rotation-panel" hidden={!rotationOpen}>
+            <AngleSlider value={rotationDeg} onChange={setRotationDeg} name="Source rotation" />
+          </div>
         </section>
 
-        <section className="export">
-          <h2>Export</h2>
+        <section>
+          <SectionHead
+            title="Export"
+            controls="export-panel"
+            open={exportOpen}
+            onToggle={() => setExportOpen((open) => !open)}
+            meta={tile ? `${tile.width} × ${tile.height}` : undefined}
+          />
+          <div id="export-panel" className="export" hidden={!exportOpen}>
           {tile && (
             <p className="tile-meta">
               Tile: {tile.width} × {tile.height} px
@@ -624,27 +764,53 @@ export function App() {
               Surface PNG
             </button>
           </div>
+          </div>
         </section>
 
         <section>
-          <h2>Share</h2>
-          <button
-            className="btn secondary"
-            onClick={async () => {
-              await navigator.clipboard.writeText(location.href);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            {copied ? "Copied" : "Copy link"}
-          </button>
-          <p className="source-hint">Settings only — the recipient picks their own image.</p>
+          <SectionHead
+            title="Share"
+            controls="share-panel"
+            open={shareOpen}
+            onToggle={() => setShareOpen((open) => !open)}
+          />
+          <div id="share-panel" hidden={!shareOpen}>
+            <button
+              className="btn secondary"
+              onClick={async () => {
+                await navigator.clipboard.writeText(location.href);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            <p className="source-hint">Settings only — the recipient picks their own image.</p>
+          </div>
         </section>
       </aside>
 
       <main className="preview" aria-label="Pattern preview">
         {tile ? (
-          <canvas key={`${modeId}-${image?.src}`} ref={previewCanvas} />
+          <>
+            <canvas key={`${modeId}-${image?.src}`} ref={previewCanvas} />
+            <div className="preview-tools" role="group" aria-label="Preview scale">
+              <button
+                className={`btn secondary${fitPreview ? " active" : ""}`}
+                aria-pressed={fitPreview}
+                onClick={() => setFitPreview(true)}
+              >
+                Fit
+              </button>
+              <button
+                className={`btn secondary${fitPreview ? "" : " active"}`}
+                aria-pressed={!fitPreview}
+                onClick={() => setFitPreview(false)}
+              >
+                1:1
+              </button>
+            </div>
+          </>
         ) : (
           <div className="empty">Load an image to begin</div>
         )}

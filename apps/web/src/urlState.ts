@@ -20,6 +20,17 @@ export interface PatternSettings {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
+/**
+ * A number from a query param, or null when it is absent or unparsable.
+ * `Number(null)` is 0, which is finite and so passes for a real value —
+ * a missing param would otherwise read as an explicit zero.
+ */
+function readNumber(value: string | null): number | null {
+  if (value === null || value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 function readRegion(value: string | null): Region | null {
   const parts = value?.split(",").map(Number);
   return parts?.length === 4 && parts.every((n) => Number.isFinite(n))
@@ -32,25 +43,25 @@ export function readSettings(search: string, fallback: PatternSettings): Pattern
   const params = new URLSearchParams(search);
   const mode = params.get("mode");
   const layout = params.get("layout");
-  const rotation = Number(params.get("rot"));
+  const rotation = readNumber(params.get("rot"));
   const region = readRegion(params.get("region"));
 
   // A morph needs its far region; the rest of its fields fall back to defaults.
   const morphRegion = readRegion(params.get("morph"));
-  const morphRotation = Number(params.get("morphrot"));
-  const morphSteps = Number(params.get("morphsteps"));
+  const morphRotation = readNumber(params.get("morphrot"));
+  const morphSteps = readNumber(params.get("morphsteps"));
   const morphAxis = params.get("morphaxis");
 
   return {
     mode: MODES.some((m) => m.id === mode) ? mode! : fallback.mode,
     layout: LAYOUTS.some((l) => l.id === layout) ? (layout as LayoutId) : fallback.layout,
-    rotation: Number.isFinite(rotation) ? rotation : fallback.rotation,
+    rotation: rotation ?? fallback.rotation,
     region: region ?? fallback.region,
     morph: morphRegion
       ? {
           region: morphRegion,
-          rotation: Number.isFinite(morphRotation) ? morphRotation : 0,
-          steps: Number.isFinite(morphSteps) ? Math.min(16, Math.max(2, morphSteps)) : 6,
+          rotation: morphRotation ?? 0,
+          steps: morphSteps === null ? 6 : Math.min(16, Math.max(2, morphSteps)),
           axis: morphAxis === "y" ? "y" : "x",
         }
       : fallback.morph,
