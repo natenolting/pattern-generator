@@ -585,18 +585,21 @@ export function App() {
             onToggle={() => setTilingOpen((open) => !open)}
             meta={modeName(mode.label)}
           />
+          {/* A radiogroup, not a listbox: these are tabbable buttons with no
+              arrow-key navigation or active-descendant tracking, which is what
+              a listbox promises. Same shape as the morph direction control. */}
           <div
             id="tiling-list"
             className="mode-list"
-            role="listbox"
+            role="radiogroup"
             aria-label="Tiling mode"
             hidden={!tilingOpen}
           >
             {MODES.map((m) => (
               <button
                 key={m.id}
-                role="option"
-                aria-selected={m.id === modeId}
+                role="radio"
+                aria-checked={m.id === modeId}
                 className={`mode-btn${m.id === modeId ? " active" : ""}`}
                 onClick={() => setModeId(m.id)}
               >
@@ -618,15 +621,15 @@ export function App() {
           <div
             id="layout-list"
             className="mode-list"
-            role="listbox"
+            role="radiogroup"
             aria-label="Tile layout"
             hidden={!layoutOpen}
           >
             {LAYOUTS.map((l) => (
               <button
                 key={l.id}
-                role="option"
-                aria-selected={l.id === layoutId}
+                role="radio"
+                aria-checked={l.id === layoutId}
                 className={`mode-btn${l.id === layoutId ? " active" : ""}`}
                 onClick={() => setLayoutId(l.id)}
               >
