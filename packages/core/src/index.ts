@@ -5,6 +5,7 @@ export {
   getLayout,
   layoutStamps,
   HEX_ASPECT,
+  TRI_ASPECT,
   type TilingMode,
   type TileSpec,
   type Placement,

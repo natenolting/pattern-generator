@@ -277,11 +277,11 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
   // offsets neighbors, so that dimension also has to be even.
   const width = snapDimension(
     spec.width,
-    stamps.offsets.some(([dx]) => !Number.isInteger(dx)),
+    spec.evenWidth === true || stamps.offsets.some(([dx]) => !Number.isInteger(dx)),
   );
   const height = snapDimension(
     spec.height,
-    stamps.offsets.some(([, dy]) => !Number.isInteger(dy)),
+    spec.evenHeight === true || stamps.offsets.some(([, dy]) => !Number.isInteger(dy)),
   );
   const snap: Mat = [width / spec.width, 0, 0, height / spec.height, 0, 0];
 
