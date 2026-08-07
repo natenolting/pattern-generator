@@ -246,6 +246,38 @@ body {
   background: var(--nn-link);
 }
 
+/*
+ * The far end of a metamorphosis. Dashed and unshaded on purpose: the dimming
+ * shadow belongs to selection A alone, and two of them would darken the source
+ * twice over and make neither box readable.
+ */
+.selection-morph {
+  border-style: dashed;
+  border-color: var(--nn-black);
+  box-shadow: none;
+}
+
+.selection-morph .handle {
+  background: var(--nn-black);
+}
+
+.selection-label {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  background: var(--nn-link);
+  color: var(--nn-white);
+  pointer-events: none;
+}
+
+.selection-morph .selection-label {
+  background: var(--nn-black);
+}
+
 .handle.nw {
   top: -7px;
   left: -7px;
@@ -302,6 +334,14 @@ body {
   border-color: var(--nn-grey);
   color: var(--nn-muted);
   cursor: not-allowed;
+}
+
+/* Sub-label inside a panel, matching the field-grid labels rather than the
+   section headings — it names a control, not a section. */
+.field-head {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
 }
 
 /* ---------- rotation slider ---------- */

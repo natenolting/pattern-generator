@@ -55,6 +55,26 @@ Layouts stagger finished tiles against each other and combine with every mode:
 `grid` (plain repeat), `half-drop` (alternate columns offset half a tile), and
 `half-brick` (alternate rows offset).
 
+## Metamorphosis
+
+The pattern can shift as it repeats instead of stamping one tile forever. Pick a
+second selection (B) and the tile becomes a strip of cells that dissolves from A
+into B and back again — a walk out and back, so the strip still repeats and the
+export is still a seamless PNG, just a wider one.
+
+Neighbouring cells hold different samples, which would normally show as a seam:
+a mode whose tile boundary is a mirror line has no reason to match the tile next
+door. So a cell does not simply show its own tile — it cross-fades into the next
+cell's across its width, arriving exactly on the boundary. Both sides of every
+boundary are then the same single tile at neighbouring phases of its own period,
+which is a join that tile is already seamless across.
+
+```sh
+node apps/cli/bin/pattern-gen.js photo.jpg -m hex-kaleido \
+  --region 40,40,220,127 --morph 170,150,120,69 --morph-rotate 45 \
+  --morph-steps 6 --morph-axis x --out morph.png
+```
+
 ## Rotation
 
 The source can be rotated under the selection box. Content that rotates in from

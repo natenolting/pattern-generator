@@ -5,11 +5,13 @@ import {
   getLayout,
   getMode,
   normalizeRegion,
+  renderMorphTile,
   renderSurface,
   renderTile,
   type LayoutId,
   type Region,
 } from "@pattern-generator/core";
+import { AngleSlider } from "./AngleSlider";
 import { SelectionBox } from "./SelectionBox";
 import { readSettings, writeSettings } from "./urlState";
 
@@ -35,18 +37,6 @@ function defaultRegion(imageWidth: number, imageHeight: number, aspect: number |
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-
-/** Detents the rotation slider sticks to. The typed field ignores them. */
-const SNAP_ANGLES = Array.from({ length: 25 }, (_, i) => i * 15);
-const SNAP_WINDOW = 3;
-
-/** Pull a dragged angle onto the nearest detent, but only from close range. */
-function snapAngle(deg: number): number {
-  const nearest = SNAP_ANGLES.reduce((best, angle) =>
-    Math.abs(angle - deg) < Math.abs(best - deg) ? angle : best,
-  );
-  return Math.abs(nearest - deg) <= SNAP_WINDOW ? nearest : deg;
-}
 
 /** Keep a region inside the image and on the mode's aspect, if it has one. */
 function fitRegion(
@@ -87,6 +77,7 @@ const INITIAL = readSettings(location.search, {
   layout: "grid",
   rotation: 0,
   region: null,
+  morph: null,
 });
 
 export function App() {
@@ -95,6 +86,12 @@ export function App() {
   const [layoutId, setLayoutId] = useState<LayoutId>(INITIAL.layout);
   const [rotationDeg, setRotationDeg] = useState(INITIAL.rotation);
   const [region, setRegion] = useState<Region | null>(INITIAL.region);
+  const [morphOn, setMorphOn] = useState(INITIAL.morph !== null);
+  const [morphRegion, setMorphRegion] = useState<Region | null>(INITIAL.morph?.region ?? null);
+  const [morphRotationDeg, setMorphRotationDeg] = useState(INITIAL.morph?.rotation ?? 0);
+  const [morphSteps, setMorphSteps] = useState(INITIAL.morph?.steps ?? 6);
+  const [morphAxis, setMorphAxis] = useState<"x" | "y">(INITIAL.morph?.axis ?? "x");
+  const [morphOpen, setMorphOpen] = useState(false);
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -102,11 +99,6 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [tilingOpen, setTilingOpen] = useState(true);
   const [layoutOpen, setLayoutOpen] = useState(true);
-  // Held as text so a half-typed "47." survives the keystroke that produced it.
-  const [rotationText, setRotationText] = useState(() => String(INITIAL.rotation));
-
-  // Which input modality drove the last slider change; decides snapping.
-  const sliderKeyed = useRef(false);
   // dragleave fires when the pointer crosses into a child, so depth, not a flag.
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -115,12 +107,6 @@ export function App() {
   const [sourceWidth, setSourceWidth] = useState(0);
 
   const mode = getMode(modeId);
-
-  /** Set rotation from a control that owns the value outright: slider, reset. */
-  const setRotation = useCallback((deg: number) => {
-    setRotationDeg(deg);
-    setRotationText(String(deg));
-  }, []);
 
   const loadFile = useCallback((file: File | Blob) => {
     const url = URL.createObjectURL(file);
@@ -152,11 +138,56 @@ export function App() {
       const base = prev ?? defaultRegion(image.width, image.height, mode.aspect);
       return fitRegion(base, image.width, image.height, mode.aspect);
     });
+    setMorphRegion((prev) =>
+      prev ? fitRegion(prev, image.width, image.height, mode.aspect) : prev,
+    );
   }, [image, mode.aspect]);
 
+  /**
+   * The morph's far end starts as a smaller box offset from the near one, so
+   * turning metamorphosis on shows a morph rather than a flat repeat.
+   */
   useEffect(() => {
-    writeSettings({ mode: modeId, layout: layoutId, rotation: rotationDeg, region });
-  }, [modeId, layoutId, rotationDeg, region]);
+    if (!morphOn || !image || !region || morphRegion) return;
+    const w = region.w * 0.6;
+    const h = mode.aspect ? w / mode.aspect : region.h * 0.6;
+    setMorphRegion(
+      fitRegion(
+        { x: region.x + region.w * 0.5, y: region.y + region.h * 0.4, w, h },
+        image.width,
+        image.height,
+        mode.aspect,
+      ),
+    );
+  }, [morphOn, image, region, morphRegion, mode.aspect]);
+
+  useEffect(() => {
+    writeSettings({
+      mode: modeId,
+      layout: layoutId,
+      rotation: rotationDeg,
+      region,
+      morph:
+        morphOn && morphRegion
+          ? {
+              region: morphRegion,
+              rotation: morphRotationDeg,
+              steps: morphSteps,
+              axis: morphAxis,
+            }
+          : null,
+    });
+  }, [
+    modeId,
+    layoutId,
+    rotationDeg,
+    region,
+    morphOn,
+    morphRegion,
+    morphRotationDeg,
+    morphSteps,
+    morphAxis,
+  ]);
 
   // Track the on-screen width of the source image for overlay scaling.
   useEffect(() => {
@@ -169,15 +200,39 @@ export function App() {
 
   const tile = useMemo(() => {
     if (!image || !region || region.w < 4) return null;
+    const rotation = (rotationDeg * Math.PI) / 180;
+    if (morphOn && morphRegion && morphRegion.w >= 4) {
+      return renderMorphTile({
+        source: image,
+        from: { region, rotation },
+        to: { region: morphRegion, rotation: (morphRotationDeg * Math.PI) / 180 },
+        mode: modeId,
+        layout: layoutId,
+        steps: morphSteps,
+        axis: morphAxis,
+        createCanvas,
+      }) as HTMLCanvasElement;
+    }
     return renderTile({
       source: image,
       region,
       mode: modeId,
       layout: layoutId,
-      rotation: (rotationDeg * Math.PI) / 180,
+      rotation,
       createCanvas,
     }) as HTMLCanvasElement;
-  }, [image, region, modeId, layoutId, rotationDeg]);
+  }, [
+    image,
+    region,
+    modeId,
+    layoutId,
+    rotationDeg,
+    morphOn,
+    morphRegion,
+    morphRotationDeg,
+    morphSteps,
+    morphAxis,
+  ]);
 
   // Paint the repeating preview whenever the tile or pane size changes.
   useEffect(() => {
@@ -284,6 +339,19 @@ export function App() {
                     imageHeight={image.height}
                     aspect={mode.aspect}
                     onChange={setRegion}
+                    label={morphOn ? "A" : undefined}
+                  />
+                )}
+                {morphOn && morphRegion && (
+                  <SelectionBox
+                    region={morphRegion}
+                    scale={scale}
+                    imageWidth={image.width}
+                    imageHeight={image.height}
+                    aspect={mode.aspect}
+                    onChange={setMorphRegion}
+                    variant="morph"
+                    label="B"
                   />
                 )}
               </div>
@@ -422,51 +490,89 @@ export function App() {
         </section>
 
         <section>
-          <h2>Rotation</h2>
-          <div className="slider-row">
-            <div className="rotation-slider">
-              <input
-                type="range"
-                min={0}
-                max={360}
-                step={1}
-                value={rotationDeg}
-                aria-label="Source rotation in degrees"
-                onPointerDown={() => (sliderKeyed.current = false)}
-                onKeyDown={() => (sliderKeyed.current = true)}
-                onChange={(e) => {
-                  const deg = Number(e.target.value);
-                  // Snapping a 1-degree key step would pin the thumb to the
-                  // detent it starts on, so keys move the raw value.
-                  setRotation(sliderKeyed.current ? deg : snapAngle(deg));
-                }}
-              />
-              <div className="detents" aria-hidden="true" />
-            </div>
-            <label className="rotation-exact">
-              <input
-                type="number"
-                min={0}
-                max={360}
-                step={0.1}
-                value={rotationText}
-                aria-label="Exact rotation in degrees"
-                onChange={(e) => {
-                  setRotationText(e.target.value);
-                  const deg = Number(e.target.value);
-                  if (e.target.value.trim() !== "" && Number.isFinite(deg)) {
-                    setRotationDeg(clamp(deg, 0, 360));
-                  }
-                }}
-                // Discard whatever the field was left showing if it never parsed.
-                onBlur={() => setRotationText(String(rotationDeg))}
-              />
-              <span aria-hidden="true">°</span>
-            </label>
-            <button className="btn secondary" disabled={rotationDeg === 0} onClick={() => setRotation(0)}>
-              Reset
+          <h2 className="disclosure-head">
+            <button
+              type="button"
+              className="disclosure"
+              aria-expanded={morphOpen}
+              aria-controls="morph-panel"
+              onClick={() => setMorphOpen((open) => !open)}
+            >
+              <span>Metamorphosis</span>
+              {!morphOpen && (
+                <span className="disclosure-meta">{morphOn ? `${morphSteps} cells` : "Off"}</span>
+              )}
+              <span className="disclosure-mark" aria-hidden="true">
+                {morphOpen ? "[-]" : "[+]"}
+              </span>
             </button>
+          </h2>
+          <div id="morph-panel" hidden={!morphOpen}>
+            <div className="mode-list">
+              <button
+                role="switch"
+                aria-checked={morphOn}
+                className={`mode-btn${morphOn ? " active" : ""}`}
+                onClick={() => setMorphOn((on) => !on)}
+              >
+                {morphOn ? "On" : "Off"}
+                <span className="group">A → B → A</span>
+              </button>
+            </div>
+            {morphOn && (
+              <>
+                <p className="source-hint">
+                  The pattern dissolves from selection A into B and back, so the whole cycle still
+                  repeats. Drag box B on the source.
+                </p>
+                <div className="field-grid">
+                  <label>
+                    Cells
+                    <input
+                      type="number"
+                      min={2}
+                      max={16}
+                      step={2}
+                      value={morphSteps}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        // Odd counts cannot turn around on a cell boundary; the
+                        // renderer rounds them, so the field should agree.
+                        if (Number.isFinite(n)) {
+                          setMorphSteps(Math.min(16, Math.max(2, 2 * Math.round(n / 2))));
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                <h3 className="field-head">B angle</h3>
+                <AngleSlider
+                  value={morphRotationDeg}
+                  onChange={setMorphRotationDeg}
+                  name="Rotation at the far end of the morph"
+                />
+                <div className="mode-list">
+                  {(["x", "y"] as const).map((axis) => (
+                    <button
+                      key={axis}
+                      role="option"
+                      aria-selected={axis === morphAxis}
+                      className={`mode-btn${axis === morphAxis ? " active" : ""}`}
+                      onClick={() => setMorphAxis(axis)}
+                    >
+                      {axis === "x" ? "Across" : "Down"}
+                      <span className="group">{axis}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
+        </section>
+
+        <section>
+          <h2>Rotation</h2>
+          <AngleSlider value={rotationDeg} onChange={setRotationDeg} name="Source rotation" />
         </section>
 
         <section className="export">
