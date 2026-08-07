@@ -737,6 +737,25 @@ body {
   text-transform: uppercase;
 }
 
+/* ---------- numerals ---------- */
+
+/*
+ * Every number that changes under the user — the region fields as a box is
+ * dragged, tile and surface sizes, the cell count — not only the rotation
+ * field. Proportional digits change width as they change value, so figures
+ * shuffle sideways mid-drag.
+ *
+ * After the component rules on purpose: those set `font: inherit`, and the
+ * shorthand resets font-variant-numeric.
+ */
+input[type="number"],
+/* Out-specifies the bare selector above with its own `font: inherit`. */
+.export input[type="number"],
+.tile-meta,
+.disclosure-meta {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- narrow screens ---------- */
 
 /*
