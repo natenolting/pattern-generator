@@ -324,18 +324,45 @@ export function App() {
 
   const scale = image && sourceWidth ? sourceWidth / image.width : 1;
 
-  /** Edit one field of the region from a numeric input. */
-  const editRegion = (field: keyof Region, value: number) => {
-    if (!image || !region || !Number.isFinite(value)) return;
-    setRegion(fitRegion({ ...region, [field]: value }, image.width, image.height, mode.aspect));
-  };
-
   const regionFields: [keyof Region, string][] = [
     ["x", "X"],
     ["y", "Y"],
     ["w", "W"],
     ["h", "H"],
   ];
+
+  /**
+   * The four numeric fields for one selection. B is the harder box to hit with
+   * a pointer, so it gets the same typed path A has rather than drag-only.
+   */
+  const RegionFields = ({
+    value,
+    onEdit,
+    idPrefix,
+  }: {
+    value: Region;
+    onEdit(next: Region): void;
+    idPrefix: string;
+  }) => (
+    <div className="field-grid">
+      {regionFields.map(([field, label]) => (
+        <label key={field} htmlFor={`${idPrefix}-${field}`}>
+          {label}
+          <input
+            id={`${idPrefix}-${field}`}
+            type="number"
+            value={Math.round(value[field])}
+            disabled={field === "h" && mode.aspect !== null}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (!image || !Number.isFinite(n)) return;
+              onEdit(fitRegion({ ...value, [field]: n }, image.width, image.height, mode.aspect));
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  );
 
   return (
     <div
@@ -405,19 +432,16 @@ export function App() {
                 Drag to move · corners resize · drop or paste a new image anytime
               </p>
               {region && (
-                <div className="field-grid">
-                  {regionFields.map(([field, label]) => (
-                    <label key={field}>
-                      {label}
-                      <input
-                        type="number"
-                        value={Math.round(region[field])}
-                        disabled={field === "h" && mode.aspect !== null}
-                        onChange={(e) => editRegion(field, Number(e.target.value))}
-                      />
-                    </label>
-                  ))}
-                </div>
+                <>
+                  {morphOn && <h3 className="field-head">Region A</h3>}
+                  <RegionFields value={region} onEdit={setRegion} idPrefix="a" />
+                </>
+              )}
+              {morphOn && morphRegion && (
+                <>
+                  <h3 className="field-head">Region B</h3>
+                  <RegionFields value={morphRegion} onEdit={setMorphRegion} idPrefix="b" />
+                </>
               )}
               {mode.aspect !== null && (
                 <p className="source-hint">
