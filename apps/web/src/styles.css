@@ -566,6 +566,12 @@ body {
   gap: 0.75rem;
 }
 
+/* Same trap as the mode list: `display: flex` outranks the UA `[hidden]` rule,
+   so collapsing this panel needs saying twice. */
+.export[hidden] {
+  display: none;
+}
+
 .export .row {
   display: flex;
   gap: 0.5rem;

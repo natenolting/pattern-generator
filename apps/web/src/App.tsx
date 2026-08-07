@@ -107,13 +107,52 @@ const REGION_FIELDS: [keyof Region, string][] = [
   ["h", "H"],
 ];
 
+/*
+ * These two live at module scope on purpose. Declared inside App they would be
+ * a new component type on every render, so React would unmount and rebuild
+ * their DOM each time — which dropped focus out of a field after one keystroke.
+ */
+
+/**
+ * Every section header, so a heading always means the same thing: click to
+ * collapse, and read the value off the header once it is closed.
+ */
+function SectionHead({
+  title,
+  controls,
+  open,
+  onToggle,
+  meta,
+}: {
+  title: string;
+  controls: string;
+  open: boolean;
+  onToggle(): void;
+  meta?: string;
+}) {
+  return (
+    <h2 className="disclosure-head">
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={open}
+        aria-controls={controls}
+        onClick={onToggle}
+      >
+        <span>{title}</span>
+        {/* Collapsed, the header is the only place the value still shows. */}
+        {!open && meta && <span className="disclosure-meta">{meta}</span>}
+        <span className="disclosure-mark" aria-hidden="true">
+          {open ? "[-]" : "[+]"}
+        </span>
+      </button>
+    </h2>
+  );
+}
+
 /**
  * The four numeric fields for one selection. B is the harder box to hit with a
  * pointer, so it gets the same typed path A has rather than drag-only.
- *
- * Lives at module scope on purpose: declared inside App it would be a new
- * component type on every render, so React would rebuild its DOM each time and
- * focus would leave the field after a single keystroke.
  */
 function RegionFields({
   value,
@@ -182,6 +221,10 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [tilingOpen, setTilingOpen] = useState(true);
   const [layoutOpen, setLayoutOpen] = useState(true);
+  const [sourceOpen, setSourceOpen] = useState(true);
+  const [rotationOpen, setRotationOpen] = useState(true);
+  const [exportOpen, setExportOpen] = useState(true);
+  const [shareOpen, setShareOpen] = useState(true);
   // dragleave fires when the pointer crosses into a child, so depth, not a flag.
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -407,8 +450,15 @@ export function App() {
         </h1>
 
         <section>
-          <h2>Source</h2>
-          {image ? (
+          <SectionHead
+            title="Source"
+            controls="source-panel"
+            open={sourceOpen}
+            onToggle={() => setSourceOpen((open) => !open)}
+            meta={image ? `${image.width} × ${image.height}` : "Empty"}
+          />
+          <div id="source-panel" hidden={!sourceOpen}>
+            {image ? (
             <>
               <div ref={sourceWrap} className="source-wrap">
                 <img src={image.src} alt="Source" />
@@ -496,36 +546,28 @@ export function App() {
               Loading image…
             </p>
           )}
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) loadFile(file);
-              e.target.value = "";
-            }}
-          />
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) loadFile(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
         </section>
 
         <section>
-          <h2 className="disclosure-head">
-            <button
-              type="button"
-              className="disclosure"
-              aria-expanded={tilingOpen}
-              aria-controls="tiling-list"
-              onClick={() => setTilingOpen((open) => !open)}
-            >
-              <span>Tiling</span>
-              {/* Collapsed, the header is the only place the choice still shows. */}
-              {!tilingOpen && <span className="disclosure-meta">{modeName(mode.label)}</span>}
-              <span className="disclosure-mark" aria-hidden="true">
-                {tilingOpen ? "[-]" : "[+]"}
-              </span>
-            </button>
-          </h2>
+          <SectionHead
+            title="Tiling"
+            controls="tiling-list"
+            open={tilingOpen}
+            onToggle={() => setTilingOpen((open) => !open)}
+            meta={modeName(mode.label)}
+          />
           <div
             id="tiling-list"
             className="mode-list"
@@ -549,21 +591,13 @@ export function App() {
         </section>
 
         <section>
-          <h2 className="disclosure-head">
-            <button
-              type="button"
-              className="disclosure"
-              aria-expanded={layoutOpen}
-              aria-controls="layout-list"
-              onClick={() => setLayoutOpen((open) => !open)}
-            >
-              <span>Layout</span>
-              {!layoutOpen && <span className="disclosure-meta">{getLayout(layoutId).label}</span>}
-              <span className="disclosure-mark" aria-hidden="true">
-                {layoutOpen ? "[-]" : "[+]"}
-              </span>
-            </button>
-          </h2>
+          <SectionHead
+            title="Layout"
+            controls="layout-list"
+            open={layoutOpen}
+            onToggle={() => setLayoutOpen((open) => !open)}
+            meta={getLayout(layoutId).label}
+          />
           <div
             id="layout-list"
             className="mode-list"
@@ -586,23 +620,13 @@ export function App() {
         </section>
 
         <section>
-          <h2 className="disclosure-head">
-            <button
-              type="button"
-              className="disclosure"
-              aria-expanded={morphOpen}
-              aria-controls="morph-panel"
-              onClick={() => setMorphOpen((open) => !open)}
-            >
-              <span>Metamorphosis</span>
-              {!morphOpen && (
-                <span className="disclosure-meta">{morphOn ? `${morphSteps} cells` : "Off"}</span>
-              )}
-              <span className="disclosure-mark" aria-hidden="true">
-                {morphOpen ? "[-]" : "[+]"}
-              </span>
-            </button>
-          </h2>
+          <SectionHead
+            title="Metamorphosis"
+            controls="morph-panel"
+            open={morphOpen}
+            onToggle={() => setMorphOpen((open) => !open)}
+            meta={morphOn ? `${morphSteps} cells` : "Off"}
+          />
           <div id="morph-panel" hidden={!morphOpen}>
             <div className="mode-list">
               <button
@@ -672,12 +696,27 @@ export function App() {
         </section>
 
         <section>
-          <h2>Rotation</h2>
-          <AngleSlider value={rotationDeg} onChange={setRotationDeg} name="Source rotation" />
+          <SectionHead
+            title="Rotation"
+            controls="rotation-panel"
+            open={rotationOpen}
+            onToggle={() => setRotationOpen((open) => !open)}
+            meta={`${Math.round(rotationDeg)}°`}
+          />
+          <div id="rotation-panel" hidden={!rotationOpen}>
+            <AngleSlider value={rotationDeg} onChange={setRotationDeg} name="Source rotation" />
+          </div>
         </section>
 
-        <section className="export">
-          <h2>Export</h2>
+        <section>
+          <SectionHead
+            title="Export"
+            controls="export-panel"
+            open={exportOpen}
+            onToggle={() => setExportOpen((open) => !open)}
+            meta={tile ? `${tile.width} × ${tile.height}` : undefined}
+          />
+          <div id="export-panel" className="export" hidden={!exportOpen}>
           {tile && (
             <p className="tile-meta">
               Tile: {tile.width} × {tile.height} px
@@ -725,21 +764,29 @@ export function App() {
               Surface PNG
             </button>
           </div>
+          </div>
         </section>
 
         <section>
-          <h2>Share</h2>
-          <button
-            className="btn secondary"
-            onClick={async () => {
-              await navigator.clipboard.writeText(location.href);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            {copied ? "Copied" : "Copy link"}
-          </button>
-          <p className="source-hint">Settings only — the recipient picks their own image.</p>
+          <SectionHead
+            title="Share"
+            controls="share-panel"
+            open={shareOpen}
+            onToggle={() => setShareOpen((open) => !open)}
+          />
+          <div id="share-panel" hidden={!shareOpen}>
+            <button
+              className="btn secondary"
+              onClick={async () => {
+                await navigator.clipboard.writeText(location.href);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            <p className="source-hint">Settings only — the recipient picks their own image.</p>
+          </div>
         </section>
       </aside>
 
