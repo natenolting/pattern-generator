@@ -1,14 +1,31 @@
 import { LAYOUTS, MODES, type LayoutId, type Region } from "@pattern-generator/core";
 
+/** The far end of a metamorphosis, when one is switched on. */
+export interface MorphSettings {
+  region: Region;
+  /** Degrees. */
+  rotation: number;
+  steps: number;
+  axis: "x" | "y";
+}
+
 export interface PatternSettings {
   mode: string;
   layout: LayoutId;
   /** Degrees, for a readable URL. */
   rotation: number;
   region: Region | null;
+  morph: MorphSettings | null;
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
+
+function readRegion(value: string | null): Region | null {
+  const parts = value?.split(",").map(Number);
+  return parts?.length === 4 && parts.every((n) => Number.isFinite(n))
+    ? { x: parts[0], y: parts[1], w: parts[2], h: parts[3] }
+    : null;
+}
 
 /** Read settings from the current query string, ignoring anything invalid. */
 export function readSettings(search: string, fallback: PatternSettings): PatternSettings {
@@ -16,17 +33,27 @@ export function readSettings(search: string, fallback: PatternSettings): Pattern
   const mode = params.get("mode");
   const layout = params.get("layout");
   const rotation = Number(params.get("rot"));
-  const parts = params.get("region")?.split(",").map(Number);
-  const region =
-    parts?.length === 4 && parts.every((n) => Number.isFinite(n))
-      ? { x: parts[0], y: parts[1], w: parts[2], h: parts[3] }
-      : null;
+  const region = readRegion(params.get("region"));
+
+  // A morph needs its far region; the rest of its fields fall back to defaults.
+  const morphRegion = readRegion(params.get("morph"));
+  const morphRotation = Number(params.get("morphrot"));
+  const morphSteps = Number(params.get("morphsteps"));
+  const morphAxis = params.get("morphaxis");
 
   return {
     mode: MODES.some((m) => m.id === mode) ? mode! : fallback.mode,
     layout: LAYOUTS.some((l) => l.id === layout) ? (layout as LayoutId) : fallback.layout,
     rotation: Number.isFinite(rotation) ? rotation : fallback.rotation,
     region: region ?? fallback.region,
+    morph: morphRegion
+      ? {
+          region: morphRegion,
+          rotation: Number.isFinite(morphRotation) ? morphRotation : 0,
+          steps: Number.isFinite(morphSteps) ? Math.min(16, Math.max(2, morphSteps)) : 6,
+          axis: morphAxis === "y" ? "y" : "x",
+        }
+      : fallback.morph,
   };
 }
 
@@ -43,6 +70,13 @@ export function writeSettings(settings: PatternSettings): void {
   if (settings.region) {
     const { x, y, w, h } = settings.region;
     params.set("region", [x, y, w, h].map(round).join(","));
+  }
+  if (settings.morph) {
+    const { x, y, w, h } = settings.morph.region;
+    params.set("morph", [x, y, w, h].map(round).join(","));
+    if (settings.morph.rotation) params.set("morphrot", String(round(settings.morph.rotation)));
+    if (settings.morph.steps !== 6) params.set("morphsteps", String(settings.morph.steps));
+    if (settings.morph.axis !== "x") params.set("morphaxis", settings.morph.axis);
   }
   history.replaceState(null, "", `?${params}`);
 }

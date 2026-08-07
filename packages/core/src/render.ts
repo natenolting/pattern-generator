@@ -41,6 +41,8 @@ export interface Context2DLike {
     dh: number,
   ): void;
   fillStyle: unknown;
+  /** Opacity applied to subsequent draws, 0..1. Used by the morph fade. */
+  globalAlpha: number;
   fillRect(x: number, y: number, w: number, h: number): void;
   createPattern(image: never, repetition: Repetition): unknown;
 }

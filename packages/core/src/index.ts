@@ -22,4 +22,9 @@ export {
   type CreateCanvas,
   type RenderTileOptions,
 } from "./render.js";
+export {
+  renderMorphTile,
+  type MorphStop,
+  type RenderMorphOptions,
+} from "./morph.js";
 export * from "./matrix.js";

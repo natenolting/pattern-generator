@@ -12,6 +12,10 @@ interface Props {
   /** Required region aspect (w/h) or null for free. */
   aspect: number | null;
   onChange(region: Region): void;
+  /** "morph" styles the box as the far end of a metamorphosis. */
+  variant?: "morph";
+  /** Corner badge, e.g. "A" / "B" when two boxes are on screen. */
+  label?: string;
 }
 
 const MIN_SIZE = 16;
@@ -29,7 +33,16 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-export function SelectionBox({ region, scale, imageWidth, imageHeight, aspect, onChange }: Props) {
+export function SelectionBox({
+  region,
+  scale,
+  imageWidth,
+  imageHeight,
+  aspect,
+  onChange,
+  variant,
+  label,
+}: Props) {
   const drag = useRef<{
     mode: "move" | Corner;
     pointerId: number;
@@ -136,9 +149,9 @@ export function SelectionBox({ region, scale, imageWidth, imageHeight, aspect, o
 
   return (
     <div
-      className="selection"
+      className={`selection${variant ? ` selection-${variant}` : ""}`}
       role="group"
-      aria-label="Sample region. Arrow keys move, alt plus arrow keys resize, shift for larger steps."
+      aria-label={`Sample region${label ? ` ${label}` : ""}. Arrow keys move, alt plus arrow keys resize, shift for larger steps.`}
       tabIndex={0}
       style={{
         left: region.x * scale,
@@ -155,6 +168,11 @@ export function SelectionBox({ region, scale, imageWidth, imageHeight, aspect, o
       <span className="sr-only" role="status">
         {`x ${Math.round(region.x)}, y ${Math.round(region.y)}, ${Math.round(region.w)} by ${Math.round(region.h)} pixels`}
       </span>
+      {label && (
+        <span className="selection-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
       {(["nw", "ne", "sw", "se"] as const).map((corner) => (
         <div
           key={corner}
