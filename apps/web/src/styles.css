@@ -705,3 +705,40 @@ body {
   place-items: center;
   text-transform: uppercase;
 }
+
+/* ---------- narrow screens ---------- */
+
+/*
+ * Stacked instead of side by side: below this width a 320px sidebar leaves the
+ * preview too little to judge a pattern in and the source thumbnail too little
+ * to aim at. The preview leads — it is what the tool is for — with the controls
+ * under it as a scrolling sheet.
+ *
+ * Last in the file on purpose: these override base rules of equal specificity,
+ * so source order is what decides them.
+ */
+@media (max-width: 760px) {
+  .app,
+  .app.morph-on {
+    --sidebar-w: 100%;
+    flex-direction: column;
+  }
+
+  .preview {
+    order: -1;
+    flex: none;
+    height: 55vh;
+  }
+
+  .sidebar {
+    max-height: 45vh;
+    border-right: none;
+    border-top: var(--nn-border);
+  }
+
+  /* Clear of the preview's own inset and its scale buttons. */
+  .drop-badge {
+    top: auto;
+    bottom: 1rem;
+  }
+}
