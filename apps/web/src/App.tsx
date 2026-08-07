@@ -109,7 +109,7 @@ function sentenceList(items: string[]): string {
 /**
  * Which modes take a region of any shape, named from the mode table rather
  * than written out by hand — the sentence used to list four modes and had
- * already fallen behind the twenty-two the app ships.
+ * already fallen behind the seven of the fifteen that qualify.
  */
 const FREE_ASPECT_SENTENCE = (() => {
   const free = MODES.filter((m) => m.aspect === null).map((m) => modeName(m.label).toLowerCase());
