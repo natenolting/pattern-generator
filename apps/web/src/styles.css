@@ -632,12 +632,18 @@ body {
   color: var(--nn-black);
 }
 
+/*
+ * One way of receding, not three. This used to stack opacity 0.35 over a
+ * grey-olive fill over graphite text, which left the label at roughly 1.5:1 —
+ * disabled is exempt from the contrast rules but still has to be findable, and
+ * Reset at 0 degrees had effectively vanished. Now it matches the disabled
+ * fields: white ground, grey-olive border, muted ink.
+ */
 .btn:disabled {
-  opacity: 0.35;
-  cursor: default;
+  cursor: not-allowed;
+  background-color: var(--nn-white);
   border-color: var(--nn-grey);
-  background-color: var(--nn-grey);
-  color: var(--nn-black);
+  color: var(--nn-muted);
 }
 
 @media (hover: hover) {
