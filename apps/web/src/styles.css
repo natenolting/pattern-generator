@@ -619,6 +619,30 @@ body {
   border: var(--nn-border);
 }
 
+/* Sits over the canvas rather than beside it: the preview is the whole pane,
+   and a toolbar row would eat into the one thing worth looking at. */
+.preview-tools {
+  position: absolute;
+  top: 2rem;
+  right: 2rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* The pressed scale is the selected state, so it takes raspberry like every
+   other "this one is on" control. */
+.preview-tools .btn.active {
+  background: var(--nn-link);
+  color: var(--nn-white);
+}
+
+@media (hover: hover) {
+  .preview-tools .btn.active:hover {
+    background: var(--nn-hover);
+    color: var(--nn-hover-ink);
+  }
+}
+
 .preview .empty {
   position: absolute;
   inset: 1rem;

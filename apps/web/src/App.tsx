@@ -122,6 +122,7 @@ export function App() {
   const [morphOpen, setMorphOpen] = useState(false);
   // Which selection owns the corners where the two boxes overlap.
   const [activeBox, setActiveBox] = useState<"a" | "b">("a");
+  const [fitPreview, setFitPreview] = useState(INITIAL.morph !== null);
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -186,6 +187,13 @@ export function App() {
       fitRegion(placeClearOf(region, w, h, image.width, image.height), image.width, image.height, mode.aspect),
     );
   }, [morphOn, image, region, morphRegion, mode.aspect]);
+
+  // A morph tile is `steps` cells wide, so at 1:1 the pane would show a slice
+  // of one cycle. Switching the morph on switches the preview to fit; the user
+  // can go back to 1:1 from the toolbar.
+  useEffect(() => {
+    if (morphOn) setFitPreview(true);
+  }, [morphOn]);
 
   useEffect(() => {
     writeSettings({
@@ -274,11 +282,19 @@ export function App() {
       canvas.height = Math.round(clientHeight * dpr);
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.scale(dpr, dpr);
+      // Fit shrinks the tile until a whole repeat is on screen; a morph tile is
+      // as many cells wide as the cycle has steps, so at 1:1 the pane shows a
+      // fraction of one cycle and the dissolve is invisible. Never magnifies —
+      // a tile smaller than the pane already repeats into view.
+      const zoom =
+        fitPreview && tile.width > 0 && tile.height > 0
+          ? Math.min(1, clientWidth / tile.width, clientHeight / tile.height)
+          : 1;
+      ctx.scale(dpr * zoom, dpr * zoom);
       const pattern = ctx.createPattern(tile, "repeat");
       if (!pattern) return;
       ctx.fillStyle = pattern;
-      ctx.fillRect(0, 0, clientWidth, clientHeight);
+      ctx.fillRect(0, 0, clientWidth / zoom, clientHeight / zoom);
     };
 
     paint();
@@ -291,7 +307,7 @@ export function App() {
       ro.disconnect();
       dprQuery.removeEventListener("change", paint);
     };
-  }, [tile]);
+  }, [tile, fitPreview]);
 
   // Paste-to-load.
   useEffect(() => {
@@ -674,7 +690,25 @@ export function App() {
 
       <main className="preview" aria-label="Pattern preview">
         {tile ? (
-          <canvas key={`${modeId}-${image?.src}`} ref={previewCanvas} />
+          <>
+            <canvas key={`${modeId}-${image?.src}`} ref={previewCanvas} />
+            <div className="preview-tools" role="group" aria-label="Preview scale">
+              <button
+                className={`btn secondary${fitPreview ? " active" : ""}`}
+                aria-pressed={fitPreview}
+                onClick={() => setFitPreview(true)}
+              >
+                Fit
+              </button>
+              <button
+                className={`btn secondary${fitPreview ? "" : " active"}`}
+                aria-pressed={!fitPreview}
+                onClick={() => setFitPreview(false)}
+              >
+                1:1
+              </button>
+            </div>
+          </>
         ) : (
           <div className="empty">Load an image to begin</div>
         )}
