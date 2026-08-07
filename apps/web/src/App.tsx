@@ -60,6 +60,34 @@ function fitRegion(
   };
 }
 
+/**
+ * Find a spot for a `w` × `h` box that does not sit on top of `taken`. Tries
+ * right, left, below and above in turn, so the two selections start out with
+ * their own corners reachable; falls back to a nudge when the image is too
+ * small to hold both apart.
+ */
+function placeClearOf(
+  taken: Region,
+  w: number,
+  h: number,
+  imageWidth: number,
+  imageHeight: number,
+): Region {
+  const GAP = 8;
+  const y = clamp(taken.y + (taken.h - h) / 2, 0, Math.max(0, imageHeight - h));
+  const x = clamp(taken.x + (taken.w - w) / 2, 0, Math.max(0, imageWidth - w));
+  const candidates: Region[] = [
+    { x: taken.x + taken.w + GAP, y, w, h },
+    { x: taken.x - GAP - w, y, w, h },
+    { x, y: taken.y + taken.h + GAP, w, h },
+    { x, y: taken.y - GAP - h, w, h },
+  ];
+  const fits = candidates.find(
+    (c) => c.x >= 0 && c.y >= 0 && c.x + w <= imageWidth && c.y + h <= imageHeight,
+  );
+  return fits ?? { x: taken.x + taken.w * 0.5, y: taken.y + taken.h * 0.4, w, h };
+}
+
 function download(canvas: HTMLCanvasElement, filename: string) {
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -92,6 +120,8 @@ export function App() {
   const [morphSteps, setMorphSteps] = useState(INITIAL.morph?.steps ?? 6);
   const [morphAxis, setMorphAxis] = useState<"x" | "y">(INITIAL.morph?.axis ?? "x");
   const [morphOpen, setMorphOpen] = useState(false);
+  // Which selection owns the corners where the two boxes overlap.
+  const [activeBox, setActiveBox] = useState<"a" | "b">("a");
   const [surfaceSize, setSurfaceSize] = useState({ w: 1920, h: 1080 });
   const [dragOver, setDragOver] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -144,20 +174,16 @@ export function App() {
   }, [image, mode.aspect]);
 
   /**
-   * The morph's far end starts as a smaller box offset from the near one, so
-   * turning metamorphosis on shows a morph rather than a flat repeat.
+   * The morph's far end starts as a smaller box placed clear of the near one,
+   * so turning metamorphosis on shows a morph rather than a flat repeat — and
+   * so neither box's corners start out buried under the other's.
    */
   useEffect(() => {
     if (!morphOn || !image || !region || morphRegion) return;
     const w = region.w * 0.6;
     const h = mode.aspect ? w / mode.aspect : region.h * 0.6;
     setMorphRegion(
-      fitRegion(
-        { x: region.x + region.w * 0.5, y: region.y + region.h * 0.4, w, h },
-        image.width,
-        image.height,
-        mode.aspect,
-      ),
+      fitRegion(placeClearOf(region, w, h, image.width, image.height), image.width, image.height, mode.aspect),
     );
   }, [morphOn, image, region, morphRegion, mode.aspect]);
 
@@ -340,6 +366,8 @@ export function App() {
                     aspect={mode.aspect}
                     onChange={setRegion}
                     label={morphOn ? "A" : undefined}
+                    active={!morphOn || activeBox === "a"}
+                    onActivate={() => setActiveBox("a")}
                   />
                 )}
                 {morphOn && morphRegion && (
@@ -352,6 +380,8 @@ export function App() {
                     onChange={setMorphRegion}
                     variant="morph"
                     label="B"
+                    active={activeBox === "b"}
+                    onActivate={() => setActiveBox("b")}
                   />
                 )}
               </div>
