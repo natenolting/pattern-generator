@@ -69,8 +69,16 @@ body {
 }
 
 .app {
+  --sidebar-w: 320px;
   display: flex;
   height: 100%;
+}
+
+/* Two draggable boxes need more than a 264px thumbnail to be aimed at, so the
+   sidebar widens for the whole time the morph is on rather than only while a
+   drag is in flight — a panel that resizes under the pointer is worse. */
+.app.morph-on {
+  --sidebar-w: 440px;
 }
 
 /* The window is the drop target even after the drop zone is replaced by the
@@ -96,7 +104,7 @@ body {
 /* ---------- sidebar ---------- */
 
 .sidebar {
-  width: 320px;
+  width: var(--sidebar-w);
   flex: none;
   display: flex;
   flex-direction: column;

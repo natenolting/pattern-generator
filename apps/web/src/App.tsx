@@ -339,7 +339,7 @@ export function App() {
 
   return (
     <div
-      className={`app${dragOver ? " drag-over" : ""}`}
+      className={`app${dragOver ? " drag-over" : ""}${morphOn ? " morph-on" : ""}`}
       onDragEnter={() => {
         dragDepth.current += 1;
         setDragOver(true);
