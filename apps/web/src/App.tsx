@@ -590,12 +590,14 @@ export function App() {
               </button>
             </div>
             {morphOn && (
-              <>
+              // Ruled and indented: these are settings of the switch above, not
+              // siblings of it, and nothing else in the panel said so.
+              <div className="subpanel">
                 <p className="source-hint">
                   The pattern dissolves from selection A into B and back, so the whole cycle still
                   repeats. Drag box B on the source.
                 </p>
-                <div className="field-grid">
+                <div className="field-row">
                   <label>
                     Cells
                     <input
@@ -638,7 +640,7 @@ export function App() {
                     </button>
                   ))}
                 </div>
-              </>
+              </div>
             )}
           </div>
         </section>

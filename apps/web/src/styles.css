@@ -368,6 +368,46 @@ body {
   text-transform: uppercase;
 }
 
+/* Controls that only exist while their switch is on. The rule and the indent
+   say "these belong to the thing above" — without it the switch, the count,
+   the angle and the direction all read as five peers. */
+.subpanel {
+  margin-top: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: var(--nn-border);
+}
+
+.subpanel > :first-child {
+  margin-top: 0;
+}
+
+/* A single field has no business borrowing the four-column region grid, which
+   squeezed it to a quarter width. */
+.field-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.field-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.field-row input {
+  width: 5rem;
+  padding: 0.25rem 0.35rem;
+  background: var(--nn-white);
+  border: var(--nn-border);
+  color: var(--nn-black);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- rotation slider ---------- */
 
 .slider-row {
