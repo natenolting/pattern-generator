@@ -164,6 +164,7 @@ body {
   flex: 1;
   font-size: 0.75rem;
   text-align: right;
+  color: var(--nn-muted);
 }
 
 .disclosure-mark {
@@ -227,6 +228,7 @@ body {
   font-size: 0.75rem;
   text-transform: uppercase;
   margin: 0.5rem 0 0;
+  color: var(--nn-muted);
 }
 
 /* Raspberry border rather than a raspberry fill: the fill is the "selected"
@@ -338,6 +340,7 @@ body {
   gap: 0.15rem;
   font-size: 0.75rem;
   text-transform: uppercase;
+  color: var(--nn-muted);
 }
 
 .field-grid input {
@@ -366,6 +369,7 @@ body {
   margin: 0.75rem 0 0.35rem;
   font-size: 0.75rem;
   text-transform: uppercase;
+  color: var(--nn-muted);
 }
 
 /* Controls that only exist while their switch is on. The rule and the indent
@@ -395,6 +399,7 @@ body {
   gap: 0.15rem;
   font-size: 0.75rem;
   text-transform: uppercase;
+  color: var(--nn-muted);
 }
 
 .field-row input {
@@ -556,6 +561,19 @@ body {
 .mode-btn .group {
   font-size: 0.75rem;
   text-transform: none;
+  color: var(--nn-muted);
+}
+
+/* On a filled button the muted ink has nothing to be muted against, so the
+   tag follows the button's own colour. */
+.mode-btn.active .group {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .mode-btn:hover .group {
+    color: inherit;
+  }
 }
 
 /* ---------- export ---------- */
@@ -654,6 +672,7 @@ body {
   font-size: 0.75rem;
   text-transform: uppercase;
   margin: 0;
+  color: var(--nn-muted);
 }
 
 /* ---------- preview ---------- */
