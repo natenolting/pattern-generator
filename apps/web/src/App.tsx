@@ -100,6 +100,58 @@ function download(canvas: HTMLCanvasElement, filename: string) {
   }, "image/png");
 }
 
+const REGION_FIELDS: [keyof Region, string][] = [
+  ["x", "X"],
+  ["y", "Y"],
+  ["w", "W"],
+  ["h", "H"],
+];
+
+/**
+ * The four numeric fields for one selection. B is the harder box to hit with a
+ * pointer, so it gets the same typed path A has rather than drag-only.
+ *
+ * Lives at module scope on purpose: declared inside App it would be a new
+ * component type on every render, so React would rebuild its DOM each time and
+ * focus would leave the field after a single keystroke.
+ */
+function RegionFields({
+  value,
+  onEdit,
+  idPrefix,
+  imageWidth,
+  imageHeight,
+  aspect,
+}: {
+  value: Region;
+  onEdit(next: Region): void;
+  idPrefix: string;
+  imageWidth: number;
+  imageHeight: number;
+  aspect: number | null;
+}) {
+  return (
+    <div className="field-grid">
+      {REGION_FIELDS.map(([field, label]) => (
+        <label key={field} htmlFor={`${idPrefix}-${field}`}>
+          {label}
+          <input
+            id={`${idPrefix}-${field}`}
+            type="number"
+            value={Math.round(value[field])}
+            disabled={field === "h" && aspect !== null}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (!Number.isFinite(n)) return;
+              onEdit(fitRegion({ ...value, [field]: n }, imageWidth, imageHeight, aspect));
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+
 const INITIAL = readSettings(location.search, {
   mode: "hex-kaleido",
   layout: "grid",
@@ -324,46 +376,6 @@ export function App() {
 
   const scale = image && sourceWidth ? sourceWidth / image.width : 1;
 
-  const regionFields: [keyof Region, string][] = [
-    ["x", "X"],
-    ["y", "Y"],
-    ["w", "W"],
-    ["h", "H"],
-  ];
-
-  /**
-   * The four numeric fields for one selection. B is the harder box to hit with
-   * a pointer, so it gets the same typed path A has rather than drag-only.
-   */
-  const RegionFields = ({
-    value,
-    onEdit,
-    idPrefix,
-  }: {
-    value: Region;
-    onEdit(next: Region): void;
-    idPrefix: string;
-  }) => (
-    <div className="field-grid">
-      {regionFields.map(([field, label]) => (
-        <label key={field} htmlFor={`${idPrefix}-${field}`}>
-          {label}
-          <input
-            id={`${idPrefix}-${field}`}
-            type="number"
-            value={Math.round(value[field])}
-            disabled={field === "h" && mode.aspect !== null}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (!image || !Number.isFinite(n)) return;
-              onEdit(fitRegion({ ...value, [field]: n }, image.width, image.height, mode.aspect));
-            }}
-          />
-        </label>
-      ))}
-    </div>
-  );
-
   return (
     <div
       className={`app${dragOver ? " drag-over" : ""}${morphOn ? " morph-on" : ""}`}
@@ -434,13 +446,27 @@ export function App() {
               {region && (
                 <>
                   {morphOn && <h3 className="field-head">Region A</h3>}
-                  <RegionFields value={region} onEdit={setRegion} idPrefix="a" />
+                  <RegionFields
+                    value={region}
+                    onEdit={setRegion}
+                    idPrefix="a"
+                    imageWidth={image.width}
+                    imageHeight={image.height}
+                    aspect={mode.aspect}
+                  />
                 </>
               )}
               {morphOn && morphRegion && (
                 <>
                   <h3 className="field-head">Region B</h3>
-                  <RegionFields value={morphRegion} onEdit={setMorphRegion} idPrefix="b" />
+                  <RegionFields
+                    value={morphRegion}
+                    onEdit={setMorphRegion}
+                    idPrefix="b"
+                    imageWidth={image.width}
+                    imageHeight={image.height}
+                    aspect={mode.aspect}
+                  />
                 </>
               )}
               {mode.aspect !== null && (
