@@ -291,14 +291,18 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d context unavailable");
 
+  // Interlocking modes clip outside the region rectangle, into content that
+  // only exists because the sample is mirror-padded; they declare how deep
+  // their clips reach and the pad grows to meet them.
+  const pad = PAD + Math.max(0, Math.ceil(spec.pad ?? 0));
   const sample = rotation
     ? sampleRotated(source, region, rotation, createCanvas)
     : null;
   const padded = sample
-    ? mirrorPad(sample, { x: 0, y: 0, w: region.w, h: region.h }, PAD, PAD, createCanvas)
-    : mirrorPad(source, region, PAD, PAD, createCanvas);
-  const padW = region.w + 2 * PAD;
-  const padH = region.h + 2 * PAD;
+    ? mirrorPad(sample, { x: 0, y: 0, w: region.w, h: region.h }, pad, pad, createCanvas)
+    : mirrorPad(source, region, pad, pad, createCanvas);
+  const padW = region.w + 2 * pad;
+  const padH = region.h + 2 * pad;
 
   // Every placement gets a clip so the padded source can't bleed past its
   // domain. Mode-supplied polygon clips (diagonal seams) are outset by a
@@ -323,7 +327,7 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
         for (let i = 1; i < clip.length; i++) ctx.lineTo(clip[i][0], clip[i][1]);
         ctx.closePath();
         ctx.clip();
-        ctx.drawImage(padded, 0, 0, padW, padH, -PAD, -PAD, padW, padH);
+        ctx.drawImage(padded, 0, 0, padW, padH, -pad, -pad, padW, padH);
         ctx.restore();
       }
     }
