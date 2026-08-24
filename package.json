@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
+    "dev": "pnpm --filter @pattern-generator/web dev",
     "test": "pnpm -r test",
     "build": "pnpm -r build"
   }
