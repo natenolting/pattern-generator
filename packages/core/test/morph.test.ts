@@ -161,6 +161,34 @@ describe("metamorphosis", () => {
     expect(strip.height).toBe(4 * cell.height);
   });
 
+  it("shows only the two stops, never the source between them", () => {
+    // Red under A, blue under B, green everywhere else. A dissolve blends red
+    // with blue; any green means the sample window slid across the source.
+    const flat = createCanvas(400, 400);
+    const ctx = flat.getContext("2d");
+    ctx.fillStyle = "rgb(0,255,0)";
+    ctx.fillRect(0, 0, 400, 400);
+    ctx.fillStyle = "rgb(255,0,0)";
+    ctx.fillRect(20, 300, 120, 80);
+    ctx.fillStyle = "rgb(0,0,255)";
+    ctx.fillRect(260, 40, 120, 80);
+
+    const strip = renderMorphTile({
+      source: flat,
+      from: { region: { x: 20, y: 300, w: 120, h: 80 } },
+      to: { region: { x: 260, y: 40, w: 120, h: 80 } },
+      mode: "straight",
+      steps: 6,
+      createCanvas: make,
+    }) as Canvas;
+
+    const data = pixels(strip);
+    for (let i = 0; i < data.length; i += 4) {
+      // Every pixel is a red/blue mix: green never exceeds either partner.
+      expect(data[i + 1]).toBeLessThanOrEqual(Math.max(data[i], data[i + 2]));
+    }
+  });
+
   it("works for the intricate modes and a staggered layout", () => {
     // Small samples on purpose: a hex mode stamps a ring of hexagons per cell,
     // and this case renders one for every mode, layout and step.
