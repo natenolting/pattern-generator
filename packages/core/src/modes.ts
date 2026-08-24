@@ -33,6 +33,12 @@ export interface TileSpec {
    */
   evenWidth?: boolean;
   evenHeight?: boolean;
+  /**
+   * How far (px) clip polygons reach outside the region rectangle. The
+   * renderer mirror-pads the sample at least this deep so those clips have
+   * content. Interlocking modes need it: their jigsaw bumps cross the border.
+   */
+  pad?: number;
 }
 
 export interface TilingMode {
@@ -534,11 +540,196 @@ const hexKaleido: TilingMode = {
   },
 };
 
+/** Apply a Mat to a point. */
+function apply(m: Mat, [x, y]: [number, number]): [number, number] {
+  return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
+/** Points along an edge, sampled at EDGE_STEPS intervals including both ends. */
+const EDGE_STEPS = 24;
+
+/**
+ * A deformed edge from `a` to `b`, both endpoints included: the straight
+ * segment displaced along its normal by `amp * shape(t)`. `shape` must vanish
+ * at t = 0 and t = 1 so edges still meet at the tile corners.
+ */
+function fullWaveEdge(
+  a: [number, number],
+  b: [number, number],
+  amp: number,
+  shape: (t: number) => number,
+): [number, number][] {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const nx = (b[1] - a[1]) / len;
+  const ny = -(b[0] - a[0]) / len;
+  const points: [number, number][] = [];
+  for (let i = 0; i <= EDGE_STEPS; i++) {
+    const t = i / EDGE_STEPS;
+    const off = amp * shape(t);
+    points.push([
+      a[0] + (b[0] - a[0]) * t + nx * off,
+      a[1] + (b[1] - a[1]) * t + ny * off,
+    ]);
+  }
+  return points;
+}
+
+/**
+ * `fullWaveEdge` minus its final point, for polygon assembly: each edge's last
+ * corner comes from the next edge, so corners are never doubled.
+ */
+function waveEdge(
+  a: [number, number],
+  b: [number, number],
+  amp: number,
+  shape: (t: number) => number,
+): [number, number][] {
+  return fullWaveEdge(a, b, amp, shape).slice(0, -1);
+}
+
+/**
+ * An edge carried through a rigid motion and traversed backwards, minus its
+ * final point — the paired edge of a hinged or translated boundary, in
+ * polygon-assembly form.
+ */
+function mappedReverse(edge: [number, number][], m: Mat): [number, number][] {
+  return edge
+    .map((p) => apply(m, p))
+    .reverse()
+    .slice(0, -1);
+}
+
+/**
+ * Interlock edge shapes. Full-period sines vanish at both ends and are
+ * centro-antisymmetric (shape(1-t) = -shape(t)), which is exactly what a
+ * boundary hinged on a 180° centre at its midpoint needs; odd multiples are
+ * additionally anti-periodic in the half (shape(t+1/2) = -shape(t)), which is
+ * what a glide boundary needs. Half-period sines vanish at the ends with no
+ * symmetry at all — free-form edges for the hinged rotation pairs.
+ */
+const S_CURVE = (t: number) => Math.sin(2 * Math.PI * t) + 0.3 * Math.sin(4 * Math.PI * t);
+const GLIDE_CURVE = (t: number) => Math.sin(2 * Math.PI * t) + 0.25 * Math.sin(6 * Math.PI * t);
+const BLOB_A = (t: number) =>
+  0.55 * Math.sin(Math.PI * t) + 0.45 * Math.sin(2 * Math.PI * t) + 0.18 * Math.sin(3 * Math.PI * t);
+const BLOB_B = (t: number) =>
+  0.6 * Math.sin(Math.PI * t) - 0.4 * Math.sin(2 * Math.PI * t) + 0.22 * Math.sin(3 * Math.PI * t);
+
+/** Bump depth for the interlock modes, relative to the region's short side. */
+const INTERLOCK_AMP = 0.14;
+
+/**
+ * p2 with a jigsaw fundamental domain — Escher-style interlocking figures in
+ * two orientations. Every edge of the region is redrawn as an S-curve that is
+ * centro-antisymmetric about its own midpoint, so the 180° turn about any edge
+ * midpoint carries the boundary onto itself: each figure meshes with four
+ * upside-down neighbours, checkerboard fashion.
+ */
+const spinInterlock: TilingMode = {
+  id: "spin-interlock",
+  label: "Spin interlock (p2)",
+  aspect: null,
+  tile(w, h) {
+    const amp = INTERLOCK_AMP * Math.min(w, h);
+    const clip: [number, number][] = [
+      ...waveEdge([0, 0], [w, 0], amp, S_CURVE),
+      ...waveEdge([w, 0], [w, h], amp, S_CURVE),
+      ...waveEdge([w, h], [0, h], amp, S_CURVE),
+      ...waveEdge([0, h], [0, 0], amp, S_CURVE),
+    ];
+    const half = rotateAbout(Math.PI, w, h / 2);
+    const placements: Placement[] = [];
+    for (let j = -1; j <= 2; j++) {
+      for (let i = -1; i <= 2; i++) {
+        const transform =
+          (((i + j) % 2) + 2) % 2 === 0
+            ? translate(i * w, j * h)
+            : compose(translate((i - 1) * w, j * h), half);
+        placements.push({ transform, clip });
+      }
+    }
+    return { width: 2 * w, height: 2 * h, placements, pad: amp };
+  },
+};
+
+/**
+ * pg with a jigsaw fundamental domain — rows of interlocking figures, every
+ * other column mirrored and slid half a period, like Escher's processions of
+ * birds. The vertical boundaries are anti-periodic in the half period
+ * (curve(y + h/2) = -curve(y)), which is what makes each column's outline
+ * coincide with the glide image of its neighbour's.
+ */
+const glideInterlock: TilingMode = {
+  id: "glide-interlock",
+  label: "Glide interlock (pg)",
+  aspect: null,
+  tile(w, h) {
+    const amp = INTERLOCK_AMP * Math.min(w, h);
+    const top = fullWaveEdge([0, 0], [w, 0], amp, BLOB_A);
+    const clip: [number, number][] = [
+      ...top.slice(0, -1),
+      ...waveEdge([w, 0], [w, h], amp, GLIDE_CURVE),
+      // The bottom boundary is the top one a period down (the neighbour above
+      // is a plain translate), so it is the same curve, not a fresh wave.
+      ...mappedReverse(top, translate(0, h)),
+      ...waveEdge([0, h], [0, 0], amp, GLIDE_CURVE),
+    ];
+    const slide = compose(translate(0, h / 2), flipX(w));
+    const placements: Placement[] = [];
+    for (let j = -2; j <= 2; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const cell = translate(i * 2 * w, j * h);
+        placements.push({ transform: cell, clip });
+        placements.push({ transform: mul(cell, slide), clip });
+      }
+    }
+    return { width: 2 * w, height: h, evenHeight: true, placements, pad: amp };
+  },
+};
+
+/**
+ * p3 with a jigsaw fundamental domain — Escher's reptile construction. The
+ * 60-120 rhombus of `triple-spin` keeps its two 120° corners as hinges: the
+ * edge pair meeting at (w/2, 0) is one free curve and its -120° turn, the pair
+ * meeting at (w/2, h) another free curve and its +120° turn. Each deformed
+ * rhombus then meshes with its own rotations, three figures pinwheeling
+ * around every hinge.
+ */
+const hexInterlock: TilingMode = {
+  id: "hex-interlock",
+  label: "Hex interlock (p3)",
+  aspect: HEX_ASPECT,
+  aspectLabel: "√3:1",
+  tile(w, h) {
+    const amp = INTERLOCK_AMP * h;
+    const e1 = fullWaveEdge([w / 2, 0], [0, h / 2], amp, BLOB_A);
+    const e3 = fullWaveEdge([0, h / 2], [w / 2, h], amp, BLOB_B);
+    const clip: [number, number][] = [
+      ...e1.slice(0, -1),
+      ...e3.slice(0, -1),
+      // Their images run corner-to-corner the other way, so traverse reversed.
+      ...mappedReverse(e3, rotateAbout((2 * Math.PI) / 3, w / 2, h)),
+      ...mappedReverse(e1, rotateAbout((-2 * Math.PI) / 3, w / 2, 0)),
+    ];
+    const wedges: Mat[] = [];
+    for (let k = 0; k < 3; k++) {
+      wedges.push(rotateAbout((k * 2 * Math.PI) / 3, w / 2, 0));
+    }
+    const placements = stampHexLattice(
+      pointyTopCenters(w, h),
+      [w / 2, 0],
+      wedges,
+      clip,
+    );
+    return { width: w, height: 3 * h, placements, pad: amp };
+  },
+};
+
 /**
  * Every mode is one of the 17 wallpaper groups, ordered plainest first. Two of
  * the 17 need no mode of their own: they are these modes on a staggered
  * lattice, so `LAYOUTS` already produces them — cm is `single-mirror` +
- * half-brick, cmm is `mirror` + half-drop.
+ * half-brick, cmm is `mirror` + half-drop. The interlock modes revisit p2, pg
+ * and p3 with jigsaw fundamental domains, so the figures themselves mesh.
  */
 export const MODES: TilingMode[] = [
   straight,
@@ -556,6 +747,9 @@ export const MODES: TilingMode[] = [
   hexSpin,
   triangleKaleido,
   hexKaleido,
+  spinInterlock,
+  glideInterlock,
+  hexInterlock,
 ];
 
 export function getMode(id: string): TilingMode {
