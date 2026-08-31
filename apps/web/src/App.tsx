@@ -236,8 +236,8 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [tilingOpen, setTilingOpen] = useState(true);
-  const [layoutOpen, setLayoutOpen] = useState(true);
+  const [tilingOpen, setTilingOpen] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(true);
   const [rotationOpen, setRotationOpen] = useState(true);
   const [exportOpen, setExportOpen] = useState(true);
