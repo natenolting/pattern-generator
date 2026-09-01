@@ -238,6 +238,15 @@ body {
   color: var(--nn-muted);
 }
 
+/* Explanatory sentences share the hint's size and ink but not its case:
+   uppercase is this theme's label register, and a multi-line paragraph of it
+   is the slowest-reading text on the screen. */
+.source-note {
+  font-size: 0.75rem;
+  margin: 0.5rem 0 0;
+  color: var(--nn-muted);
+}
+
 /* Raspberry border rather than a raspberry fill: the fill is the "selected"
    state on the mode buttons and can't also mean "something went wrong". */
 .source-error {

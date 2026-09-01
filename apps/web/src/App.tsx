@@ -537,7 +537,7 @@ export function App() {
                 </>
               )}
               {mode.aspect !== null && (
-                <p className="source-hint">
+                <p className="source-note">
                   {modeName(mode.label)} needs a fixed {mode.aspectLabel} region, so height follows
                   width. {FREE_ASPECT_SENTENCE}
                 </p>
@@ -663,7 +663,7 @@ export function App() {
               // Ruled and indented: these are settings of the switch above, not
               // siblings of it, and nothing else in the panel said so.
               <div className="subpanel">
-                <p className="source-hint">
+                <p className="source-note">
                   The pattern dissolves from selection A into B and back, so the whole cycle still
                   repeats. Drag box B on the source.
                 </p>
@@ -805,7 +805,7 @@ export function App() {
             >
               {copied ? "Copied" : "Copy link"}
             </button>
-            <p className="source-hint">Settings only — the recipient picks their own image.</p>
+            <p className="source-note">Settings only — the recipient picks their own image.</p>
           </div>
         </section>
       </aside>
