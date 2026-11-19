@@ -26,6 +26,19 @@ const createCanvas = (w: number, h: number) => {
   return canvas;
 };
 
+/**
+ * Ceiling on a generated tile, in pixels.
+ *
+ * The engine's own maximum (`CANVAS_AREA_LIMIT`, 268 Mpx) is not the useful
+ * bound: a surface that big is fine to allocate but the preview's `repeat`
+ * pattern re-samples the whole tile every repaint, so anything much past a
+ * few screenfuls turns a drag into a slideshow. This is a budget for the
+ * work, not for the allocation — a big region gets the same pattern at a
+ * smaller scale rather than a frozen page.
+ */
+const PREVIEW_MAX_PIXELS = 12_000_000;
+const OUTPUT_LIMITS = { maxPixels: PREVIEW_MAX_PIXELS };
+
 function defaultRegion(imageWidth: number, imageHeight: number, aspect: number | null): Region {
   let w = imageWidth / 3;
   let h = aspect ? w / aspect : imageHeight / 3;
@@ -357,6 +370,7 @@ export function App() {
         steps: morphSteps,
         axis: morphAxis,
         createCanvas,
+        limits: OUTPUT_LIMITS,
       }) as HTMLCanvasElement;
     }
     return renderTile({
@@ -366,6 +380,7 @@ export function App() {
       layout: layoutId,
       rotation,
       createCanvas,
+      limits: OUTPUT_LIMITS,
     }) as HTMLCanvasElement;
   }, [
     image,
@@ -740,6 +755,14 @@ export function App() {
           {tile && (
             <p className="tile-meta">
               Tile: {tile.width} × {tile.height} px
+            </p>
+          )}
+          {tile && tile.width * tile.height >= PREVIEW_MAX_PIXELS && (
+            // Silent shrinking is worse than a slow page: the export is a real
+            // file at the stated size, so say that the size was capped.
+            <p className="source-note" role="status">
+              Held to {(PREVIEW_MAX_PIXELS / 1e6).toFixed(0)} Mpx, so this region renders at a
+              reduced scale. Shrink the selection for full detail.
             </p>
           )}
           <div className="row">

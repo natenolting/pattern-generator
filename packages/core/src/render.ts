@@ -1,4 +1,4 @@
-import { getLayout, getMode, layoutStamps, type LayoutId } from "./modes.js";
+import { getLayout, getMode, layoutStamps, type LayoutId, type Placement } from "./modes.js";
 import { compose, mul, rotate, translate, type Mat } from "./matrix.js";
 
 export interface Region {
@@ -45,6 +45,14 @@ export interface Context2DLike {
   globalAlpha: number;
   fillRect(x: number, y: number, w: number, h: number): void;
   createPattern(image: never, repetition: Repetition): unknown;
+  /** "source-over" by default; the morph fade masks with "destination-in". */
+  globalCompositeOperation: string;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): GradientLike;
+}
+
+/** The part of a canvas gradient the morph fade needs. */
+export interface GradientLike {
+  addColorStop(offset: number, color: string): void;
 }
 
 /**
@@ -55,6 +63,37 @@ export interface Context2DLike {
 export type Repetition = "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | null;
 
 export type CreateCanvas = (width: number, height: number) => CanvasLike;
+
+/**
+ * The largest canvas an engine will really allocate. Past these it does not
+ * throw — it hands back a surface with no backing store, so every draw is
+ * silently discarded and the result reads as a blank canvas.
+ *
+ * These are Blink's documented maxima; Gecko and desktop Safari are the same
+ * or larger. Mobile Safari's area limit is far lower (~16.7 Mpx), so a caller
+ * targeting it should pass its own `limits`.
+ */
+export const CANVAS_AREA_LIMIT = 268_435_456;
+export const CANVAS_DIM_LIMIT = 65_535;
+
+/** Overrides for the safe output size. Anything omitted keeps its default. */
+export interface OutputLimits {
+  maxWidth?: number;
+  maxHeight?: number;
+  maxPixels?: number;
+}
+
+/**
+ * Uniform factor (≤ 1) that brings a `w` × `h` output inside `limits`. Uniform
+ * so the pattern keeps its aspect; the size limits are not negotiable and a
+ * squashed tile is worse than a smaller one.
+ */
+export function fitOutputScale(w: number, h: number, limits: OutputLimits = {}): number {
+  const maxW = limits.maxWidth ?? CANVAS_DIM_LIMIT;
+  const maxH = limits.maxHeight ?? CANVAS_DIM_LIMIT;
+  const maxPixels = limits.maxPixels ?? CANVAS_AREA_LIMIT;
+  return Math.min(1, maxW / w, maxH / h, Math.sqrt(maxPixels / (w * h)));
+}
 
 export interface RenderTileOptions {
   /** Source image (HTMLImageElement, canvas, ImageBitmap, ...). */
@@ -78,6 +117,13 @@ export interface RenderTileOptions {
    * the seamlessness tests exploit exactly that invariant. Default 0.
    */
   wrapRings?: number;
+  /**
+   * Ceiling on the output size. A tile that would exceed it is rendered at a
+   * uniformly reduced scale, so the same pattern comes back smaller instead of
+   * as the blank surface an over-sized canvas silently produces. Defaults to
+   * the engine maxima in `CANVAS_AREA_LIMIT` / `CANVAS_DIM_LIMIT`.
+   */
+  limits?: OutputLimits;
 }
 
 /**
@@ -86,7 +132,7 @@ export interface RenderTileOptions {
  */
 const CLIP_OUTSET = 0.75;
 
-function outsetPolygon(points: [number, number][]): [number, number][] {
+function outsetPolygon(points: [number, number][], outset = CLIP_OUTSET): [number, number][] {
   const n = points.length;
   // Signed area decides which side of each edge is "outward".
   let area = 0;
@@ -105,8 +151,8 @@ function outsetPolygon(points: [number, number][]): [number, number][] {
     const nx = (sign * (y2 - y1)) / len;
     const ny = (sign * -(x2 - x1)) / len;
     return {
-      px: x1 + nx * CLIP_OUTSET,
-      py: y1 + ny * CLIP_OUTSET,
+      px: x1 + nx * outset,
+      py: y1 + ny * outset,
       dx: x2 - x1,
       dy: y2 - y1,
     };
@@ -216,6 +262,46 @@ function snapDimension(value: number, mustBeEven: boolean): number {
 }
 
 /**
+ * Axis-aligned bounds of a placement's own geometry, in tile space.
+ *
+ * The kaleidoscope and lattice modes stamp a ring of neighbours so copies
+ * straddling an edge bleed in from outside; with a box that is only a few
+ * cells across, most of that ring lands entirely off-canvas and is pure waste —
+ * 63% of `hex-kaleido`'s placements at a typical region size.
+ *
+ * Measured over the clip polygon when the placement has one, else the domain
+ * rectangle: the clip already bounds what gets painted and is the tighter of
+ * the two for the modes that supply it.
+ */
+function placementBounds(
+  placement: Placement,
+  domain: Region,
+): { minX: number; maxX: number; minY: number; maxY: number } {
+  const m = placement.transform;
+  const points = placement.clip ??
+    ([
+      [0, 0],
+      [domain.w, 0],
+      [domain.w, domain.h],
+      [0, domain.h],
+    ] as [number, number][]);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of points) {
+    const px = m[0] * x + m[2] * y + m[4];
+    const py = m[1] * x + m[3] * y + m[5];
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+/**
  * Build a staggered cell by stamping a finished tile at whole-pixel offsets.
  *
  * Staggering at the lattice level rather than by shifting a mode's placements
@@ -277,15 +363,33 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
   // exactly; snap the canvas size and absorb the (sub-pixel) difference by
   // scaling every placement. A staggered layout halves one dimension when it
   // offsets neighbors, so that dimension also has to be even.
-  const width = snapDimension(
+  let width = snapDimension(
     spec.width,
     spec.evenWidth === true || stamps.offsets.some(([dx]) => !Number.isInteger(dx)),
   );
-  const height = snapDimension(
+  let height = snapDimension(
     spec.height,
     spec.evenHeight === true || stamps.offsets.some(([, dy]) => !Number.isInteger(dy)),
   );
-  const snap: Mat = [width / spec.width, 0, 0, height / spec.height, 0, 0];
+  let snap: Mat = [width / spec.width, 0, 0, height / spec.height, 0, 0];
+
+  // A region much larger than a screen can ask for a tile past what the engine
+  // will allocate. It does not refuse — it returns a surface with no backing
+  // store, and every draw below is discarded, leaving a blank canvas with the
+  // right dimensions. Shrink the output instead, uniformly, and fold the scale
+  // into the placement transform so the pattern is the same one, smaller.
+  const outputScale = fitOutputScale(width, height, opts.limits);
+  if (outputScale < 1) {
+    // Floor, not round: rounding a side up can put the area back over the
+    // limit, and the limit is the whole point.
+    const scaledW = Math.max(1, Math.floor(width * outputScale));
+    const scaledH = Math.max(1, Math.floor(height * outputScale));
+    // Fold the per-axis ratio in rather than the nominal scale, so the geometry
+    // lands exactly on the pixels that exist.
+    snap = [snap[0] * (scaledW / width), 0, 0, snap[3] * (scaledH / height), 0, 0];
+    width = scaledW;
+    height = scaledH;
+  }
 
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
@@ -315,10 +419,40 @@ export function renderTile(opts: RenderTileOptions): CanvasLike {
     [region.w, region.h],
     [0, region.h],
   ];
+  const outset = CLIP_OUTSET / outputScale;
+  // The outset and the antialiased clip edge reach about a pixel past the
+  // polygon, so the cull leaves that much slack rather than shaving a hairline
+  // off a copy that is just barely on-canvas.
+  const slack = 1 + CLIP_OUTSET;
+  // Two coordinate spaces meet here and they must not be confused:
+  //   - `placementBounds` is measured from the placement transform alone, so it
+  //     is in the mode's own tile space (`spec.width` × `spec.height`).
+  //   - The wrap translate is composed *after* `snap`, so it is in output
+  //     pixels (`width` × `height`), and the period it steps by is the output
+  //     period, which rounding can nudge off the nominal one.
+  // The cull is a filter, so it works in the former; the draw stays in the
+  // latter. Comparing unscaled bounds against the output size instead would
+  // discard every copy past the down-scale and leave a hollow tile.
+  const tileW = spec.width;
+  const tileH = spec.height;
   for (const placement of spec.placements) {
-    const clip = placement.clip ? outsetPolygon(placement.clip) : domainRect;
+    const clip = placement.clip ? outsetPolygon(placement.clip, outset) : domainRect;
+    const bounds = placementBounds(placement, region);
     for (let oi = -wrapRings; oi <= wrapRings; oi++) {
       for (let oj = -wrapRings; oj <= wrapRings; oj++) {
+        // The wrap ring shifts the copy by whole periods, so a placement that
+        // falls outside the tile can still be the one that fills an edge from
+        // the neighbouring cell. Test each offset, never the bare placement.
+        const cx = bounds.minX + oi * tileW;
+        const cy = bounds.minY + oj * tileH;
+        if (
+          bounds.maxX + oi * tileW < -slack ||
+          cx > tileW + slack ||
+          bounds.maxY + oj * tileH < -slack ||
+          cy > tileH + slack
+        ) {
+          continue;
+        }
         const m = mul(mul(translate(oi * width, oj * height), snap), placement.transform);
         ctx.save();
         ctx.setTransform(...m);

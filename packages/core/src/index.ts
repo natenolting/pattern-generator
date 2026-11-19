@@ -16,10 +16,15 @@ export {
   renderTile,
   renderSurface,
   normalizeRegion,
+  fitOutputScale,
+  CANVAS_AREA_LIMIT,
+  CANVAS_DIM_LIMIT,
   type Region,
   type CanvasLike,
   type Context2DLike,
+  type GradientLike,
   type CreateCanvas,
+  type OutputLimits,
   type RenderTileOptions,
 } from "./render.js";
 export {
